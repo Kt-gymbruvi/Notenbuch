@@ -1716,11 +1716,13 @@ function anwMerken(c, d) {
 }
 function anwVergessen(c) { const m = lsGet(ANW_KEY) || {}; delete m[c.id]; lsSet(ANW_KEY, m); }
 const anwErfasst = c => !!(c.att[today()] && Object.keys(c.att[today()]).length) || anwBestaetigt(c);
-const startModus = c => anwErfasst(c) ? 'noten' : 'anw';
-function klasseOeffnen(k) {
+const startModus = (c, d) => !d || d === today() ? (anwErfasst(c) ? 'noten' : 'anw') : (c.att[d] && Object.keys(c.att[d]).length ? 'noten' : 'anw');
+// d (optional): Datum der Stunde aus dem Stundenplan; heute oder leer = wie bisher (seatDate bleibt leer = heute)
+function klasseOeffnen(k, d) {
+  if (d === today()) d = null;
   UI.cls = k.id; S.lastCls = k.id; UI.view = 'erfassen'; UI.sub = null; UI.modal = null; UI.pick = null; UI.listSel = null;
   const sitz = !S.settings.startList && dev() !== 'phone'; UI.listMode = sitz ? 'sitz' : 'kacheln'; if (sitz) toggleNativeFull(true);
-  UI.modus = startModus(k); UI.seatDate = null; UI.seatRange = 'tag'; UI.examId = null; UI.measure = {};
+  UI.modus = startModus(k, d); UI.seatDate = d || null; UI.seatRange = 'tag'; UI.examId = null; UI.measure = {};
   save(); render(); window.scrollTo(0, 0);
 }
 const mitCat = c => (c.cats.find(k => k.id === 'mit') || c.cats[c.cats.length - 1]).id;
@@ -3524,7 +3526,9 @@ Object.assign(A, {
     }
     const k = slotClass(key, par);
     if (!k) { UI.planEdit = true; if (!UI.planBrush) UI.planBrush = (S.classes.find(x => !x.archived) || {}).id; render(); return toast('Bearbeiten: Lerngruppe wählen und Stunde antippen'); }
-    klasseOeffnen(k);
+    // Datum der angetippten Stunde in der angezeigten Woche (nicht im Bearbeiten-Modus, dort wird nur zugeordnet)
+    const di = DAYS.indexOf(key.split('-')[0]), wk = weekInfo();
+    klasseOeffnen(k, di >= 0 ? isoDateOf(wk.days[di]) : null);
   },
   seatreset: async () => {
     const c = cls();
