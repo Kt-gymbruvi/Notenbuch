@@ -910,7 +910,64 @@ const Core = (() => {
   }
   function chunk(str, size) { const out = []; for (let i = 0; i < str.length; i += size) out.push(str.slice(i, i + size)); return out.length ? out : ['']; }
 
-  return { SEK1_LABELS, PLAIN_P, labelOf, decimalOf, pointsFromDecimal, parseGradeLabel, average, overall, unitValue, fmtAvg,
+  // ---------- Zusammenführen zweier Stände (Abgleich zwischen Geräten) ----------
+  // Dreiwege-Zusammenführung mit dem gemeinsamen Ausgangsstand `basis` (zuletzt abgeglichener Stand). Objekte werden
+  // Schlüssel für Schlüssel, Listen mit eindeutiger `id` Eintrag für Eintrag zusammengeführt. Was nur eine Seite geändert
+  // hat, wird übernommen. Gelöscht wird nur, was die andere Seite unverändert gelassen hat; „geändert gegen gelöscht“
+  // behält die Änderung. Ohne `basis` (undefined) wird nichts gelöscht: beide Stände werden vereinigt.
+  // Echte Widersprüche (beide ändern denselben Wert verschieden) entscheidet `vorrang` ('mein' | 'ihr'); sie werden gemeldet.
+  const istObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  function gleich(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+    if (Array.isArray(a)) return a.length === b.length && a.every((x, i) => gleich(x, b[i]));
+    const ka = Object.keys(a).filter(k => a[k] !== undefined), kb = Object.keys(b).filter(k => b[k] !== undefined);
+    return ka.length === kb.length && ka.every(k => gleich(a[k], b[k]));
+  }
+  const idListe = x => x.every(e => istObj(e) && (typeof e.id === 'string' || typeof e.id === 'number')) && new Set(x.map(e => e.id)).size === x.length;
+  function zusammenfuehren(basis, mein, ihr, vorrang = 'mein') {
+    const widersprueche = [];
+    function mg(b, m, t, pfad) {
+      if (gleich(m, t)) return m;
+      if (b !== undefined && gleich(b, m)) return t;      // nur die andere Seite hat geändert (oder gelöscht)
+      if (b !== undefined && gleich(b, t)) return m;      // nur diese Seite hat geändert (oder gelöscht)
+      if (m === undefined) return t;                      // gelöscht gegen geändert / nur dort vorhanden: behalten
+      if (t === undefined) return m;
+      if (istObj(m) && istObj(t)) {
+        const bo = istObj(b) ? b : undefined, out = {};
+        for (const k of new Set([...Object.keys(m), ...Object.keys(t)])) {
+          const v = mg(bo ? bo[k] : undefined, m[k], t[k], pfad.concat(k)); if (v !== undefined) out[k] = v;
+        }
+        return out;
+      }
+      if (Array.isArray(m) && Array.isArray(t) && idListe(m) && idListe(t) && (!Array.isArray(b) || idListe(b))) {
+        const bm = Array.isArray(b) ? new Map(b.map(e => [e.id, e])) : null;
+        const mm = new Map(m.map(e => [e.id, e])), tm = new Map(t.map(e => [e.id, e]));
+        const out = [];
+        for (const id of [...mm.keys(), ...[...tm.keys()].filter(id => !mm.has(id))]) {
+          const v = mg(bm ? bm.get(id) : undefined, mm.get(id), tm.get(id), pfad.concat(id)); if (v !== undefined) out.push(v);
+        }
+        return out;
+      }
+      widersprueche.push({ pfad, mein: m, ihr: t });
+      return vorrang === 'ihr' ? t : m;
+    }
+    return { stand: mg(basis, mein, ihr, []), widersprueche };
+  }
+  // Noten (entries), die in `alt` stehen und in `neu` fehlen – je Lerngruppe. Noten aus Arbeiten werden beim Bearbeiten
+  // der Arbeit neu erzeugt (neue id); sie zählen daher nach Arbeit und Schüler/in.
+  function notenVerluste(alt, neu) {
+    const schl = e => e.examId ? 'x|' + e.examId + '|' + e.sid : e.id;
+    const neuK = new Map(((neu && neu.classes) || []).map(c => [c.id, new Set((c.entries || []).map(schl))]));
+    const out = [];
+    ((alt && alt.classes) || []).forEach(c => {
+      const n = neuK.get(c.id), fehlt = (c.entries || []).filter(e => !n || !n.has(schl(e))).length;
+      if (fehlt) out.push({ name: c.name || 'Lerngruppe', n: fehlt, ganz: !n });
+    });
+    return out;
+  }
+
+  return { gleich, zusammenfuehren, notenVerluste, SEK1_LABELS, PLAIN_P, labelOf, decimalOf, pointsFromDecimal, parseGradeLabel, average, overall, unitValue, fmtAvg,
     DEFAULT_KEY_SEK1, DEFAULT_KEY_SEK2, examPoints, distribution,
     parseMeasure, fmtMeasure, rowsForScheme, ageInYear, findTableColumn, evalTable, extractNumbers, parseTableText,
     splitName, parseNameList, sortStudents, collator,
@@ -982,6 +1039,26 @@ const LS_KEY = 'nb_vault_v1';
 const lsGet = k => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 let LOCAL = lsGet(LS_KEY);   // {salt, iv, ct, baseRev, dirty, ts}
+// Zuletzt verschlüsselter Stand (Salz + JSON): Speichern ohne echte Änderung markiert nichts als „geändert“
+let GESPEICHERT = null;
+const merkeGespeichert = () => { GESPEICHERT = S ? SALT + '|' + JSON.stringify(S) : null; };
+
+// ---------- Ausgangsstand für das Zusammenführen (IndexedDB, nur dieses Gerät, verschlüsselt) ----------
+// Der zuletzt mit dem Server abgeglichene Stand {iv, ct, salt, rev}. Damit erkennt das Zusammenführen, was auf welchem
+// Gerät hinzugefügt, geändert oder gelöscht wurde. Fehlt er, wird beim Zusammenführen nichts gelöscht.
+const BASIS = {
+  dbp: null,
+  open() { if (!this.dbp) this.dbp = new Promise((res, rej) => { const r = indexedDB.open('notenbuch-basis', 1); r.onupgradeneeded = () => r.result.createObjectStore('b'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); return this.dbp; },
+  async tx(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('b', mode); const out = fn(t.objectStore('b')); t.oncomplete = () => res(out && 'result' in out ? out.result : undefined); t.onerror = () => rej(t.error); }); },
+  async setzen(box, rev) { try { if (box && box.ct) await this.tx('readwrite', st => st.put({ iv: box.iv, ct: box.ct, salt: box.salt, rev }, 'basis')); } catch (e) { console.warn('Ausgangsstand nicht gespeichert', e); } },
+  // entschlüsselt – nur wenn er zum Ausgangspunkt der lokalen Änderungen (baseRev) und zum Passwort passt
+  async stand(rev) {
+    try { const b = await this.tx('readonly', st => st.get('basis'));
+      if (!b || b.rev !== rev || b.salt !== SALT || !KEY) return undefined;
+      return await C.decryptJSON(KEY, b);
+    } catch (e) { return undefined; }
+  }
+};
 
 // ---------- Schlüsselbund (gemeinsam mit Tafel und Startseite) ----------
 // IndexedDB „lehrraum-schluessel“, Lager „bund“, Eintrag „bund“: { version: 1, basis: CryptoKey, am }. `basis` ist das
@@ -1069,14 +1146,18 @@ async function pushRemote(force) {
       const m = await metaRef().get();
       const remoteRev = m.exists ? m.data().rev : 0;
       if (!force && m.exists && remoteRev > (LOCAL.baseRev || 0)) { await onRemoteChange(m.data()); return; }
-      const { data: rev, error } = await Sync.db.rpc('lr_tresor_speichern', { p_art: SERVER.art, p_rev_erwartet: remoteRev, p_salt: LOCAL.salt, p_iv: LOCAL.iv, p_daten: LOCAL.ct });
+      const gesendet = LOCAL;
+      const { data: rev, error } = await Sync.db.rpc('lr_tresor_speichern', { p_art: SERVER.art, p_rev_erwartet: remoteRev, p_salt: gesendet.salt, p_iv: gesendet.iv, p_daten: gesendet.ct });
       if (error) {
-        // Ein anderes Gerät war in diesem Moment schneller: dessen Stand holen und nachfragen
+        // Ein anderes Gerät war in diesem Moment schneller: dessen Stand holen und zusammenführen
         if (/konflikt/.test(error.message || '')) { const m2 = await metaRef().get(); if (m2.exists) await onRemoteChange(m2.data()); return; }
         throw serverFehler(error);
       }
-      const meta = { rev, iv: LOCAL.iv, salt: LOCAL.salt, ts: Date.now() };
-      LOCAL.baseRev = rev; LOCAL.dirty = false; Sync.remoteMeta = meta; lsSet(LS_KEY, LOCAL);
+      const meta = { rev, iv: gesendet.iv, salt: gesendet.salt, ts: Date.now() };
+      await BASIS.setzen(gesendet, rev);
+      // Wurde während des Sendens weiter gespeichert, bleibt der neuere Stand „geändert“ und wird gleich nachgeschickt
+      if (LOCAL === gesendet) LOCAL.dirty = false; else Sync.again = true;
+      LOCAL.baseRev = rev; Sync.remoteMeta = meta; lsSet(LS_KEY, LOCAL);
       Sync.offline = false; setSync('ok');
       namenAbgleichen();
     } catch (e) {
@@ -1111,6 +1192,8 @@ let handlingRemote = false;
 async function onRemoteChange(meta) {
   if (handlingRemote || !S) return; handlingRemote = true;
   try {
+    // Noch nicht gespeicherte Eingaben zuerst sichern, damit sie als Änderung dieses Geräts zählen
+    if (saveTimer || SALT + '|' + JSON.stringify(S) !== GESPEICHERT) await doSave();
     const r = await pullRemote(); if (!r) return;
     let remoteState;
     try {
@@ -1126,22 +1209,71 @@ async function onRemoteChange(meta) {
       await BUND.loeschen(); UI.bund = null;
       lock(true); return;
     }
+    const alt = S, remoteBox = { ...r.box, salt: r.meta.salt };
+    let neu = remoteState, zusammengefuehrt = false;
     if (LOCAL && LOCAL.dirty) {
-      const keepMine = await ask('Auf zwei Geräten wurde gleichzeitig geändert. Welche Version willst du behalten? Die andere wird als Sicherung auf diesem Gerät abgelegt.', 'Version dieses Geräts', 'Version vom anderen Gerät');
-      if (keepMine) {
-        SNAP.add({ ...r.box, salt: r.meta.salt }, 'Version vom anderen Gerät (Konflikt, nicht übernommen)');
-        lsSet('nb_conflict_backup', { ...r.box, salt: r.meta.salt, ts: Date.now() });
-        LOCAL.baseRev = r.meta.rev; lsSet(LS_KEY, LOCAL); pushRemote(); return;
+      // Auf beiden Geräten geändert: Eintrag für Eintrag zusammenführen, nur echte Widersprüche nachfragen
+      SNAP.add(LOCAL, 'Version dieses Geräts vor dem Zusammenführen');
+      SNAP.add(remoteBox, 'Version vom anderen Gerät vor dem Zusammenführen');
+      const basis = await BASIS.stand(LOCAL.baseRev || 0);
+      let erg = C.zusammenfuehren(basis, alt, remoteState, 'mein');
+      const texte = widerspruchTexte(erg.widersprueche, alt);
+      if (texte.length) {
+        const ihre = await ask(`Auf beiden Geräten wurde dasselbe verschieden geändert: ${texte.slice(0, 6).join(' · ')}${texte.length > 6 ? ` · und ${texte.length - 6} weitere` : ''}. Alles andere wurde zusammengeführt. Welche Werte sollen hier gelten? Beide Fassungen liegen unter Mehr → Daten als Sicherung.`, 'Werte vom anderen Gerät', 'Werte dieses Geräts');
+        if (ihre) erg = C.zusammenfuehren(basis, alt, remoteState, 'ihr');
       }
-      lsSet('nb_conflict_backup', { iv: LOCAL.iv, ct: LOCAL.ct, salt: LOCAL.salt, ts: Date.now() });
+      neu = erg.stand; nachZusammenfuehren(neu, [alt, remoteState]); zusammengefuehrt = true;
+    } else if (LOCAL && LOCAL.ct) SNAP.add(LOCAL, 'Vor Übernahme vom anderen Gerät');
+    // Schutz: Noten, die hier stehen, verschwinden nicht ohne Rückfrage
+    const verlust = C.notenVerluste(alt, neu);
+    if (verlust.length) {
+      const behalten = await ask(`Beim Abgleich mit dem anderen Gerät würden Noten verschwinden: ${verlust.map(v => `${v.name}${v.ganz ? ' (ganze Lerngruppe)' : ''}: ${v.n} ${v.n === 1 ? 'Note' : 'Noten'}`).join(' · ')}. Wenn du sie nicht absichtlich gelöscht hast, behalte sie.`, 'Noten behalten', 'Löschen übernehmen');
+      if (behalten) { neu = C.zusammenfuehren(undefined, neu, alt).stand; nachZusammenfuehren(neu, [alt, remoteState]); zusammengefuehrt = true; }
     }
-    if (LOCAL && LOCAL.ct) SNAP.add(LOCAL, LOCAL.dirty ? 'Version dieses Geräts (Konflikt, ersetzt)' : 'Vor Übernahme vom anderen Gerät');
-    S = remoteState; ensureCls();
-    LOCAL = { ...r.box, salt: r.meta.salt, baseRev: r.meta.rev, dirty: false, ts: Date.now() }; lsSet(LS_KEY, LOCAL);
-    setSync('ok'); render(); toast('Von anderem Gerät aktualisiert');
+    if (!S) return;   // inzwischen gesperrt: beim nächsten Öffnen wird erneut abgeglichen
+    S = neu; ensureCls();
+    await BASIS.setzen(remoteBox, r.meta.rev);
+    LOCAL = { ...remoteBox, baseRev: r.meta.rev, dirty: false, ts: Date.now() }; lsSet(LS_KEY, LOCAL);
+    if (zusammengefuehrt && !C.gleich(S, remoteState)) { GESPEICHERT = null; await doSave(); }   // Ergebnis an den Server
+    else merkeGespeichert();
+    setSync(LOCAL.dirty ? 'busy' : 'ok'); render(); toast(zusammengefuehrt ? 'Mit dem anderen Gerät zusammengeführt' : 'Von anderem Gerät aktualisiert');
     namenAbgleichen();
-  } catch (e) { setSync('off'); }
+  } catch (e) { console.warn('Abgleich fehlgeschlagen', e); setSync('off'); }
   finally { handlingRemote = false; }
+}
+// Nacharbeit nach dem Zusammenführen: Noten aus Arbeiten neu bilden (sonst doppelt), und Schüler/innen, zu denen
+// noch Noten oder Fehlzeiten gehören, nicht verlieren (gelöscht auf dem einen, neue Noten auf dem anderen Gerät).
+function nachZusammenfuehren(st, quellen) {
+  (st.classes || []).forEach(c => {
+    c.entries = c.entries || []; c.students = c.students || [];
+    const da = new Set(c.students.map(s => s.id)), noetig = new Set();
+    c.entries.forEach(e => { if (e.sid) noetig.add(e.sid); });
+    Object.values(c.att || {}).forEach(tag => Object.keys(tag || {}).forEach(sid => noetig.add(sid)));
+    noetig.forEach(sid => {
+      if (da.has(sid)) return;
+      for (const q of quellen) {
+        const k = ((q && q.classes) || []).find(x => x.id === c.id), s = k && (k.students || []).find(x => x.id === sid);
+        if (s) { c.students.push(JSON.parse(JSON.stringify(s))); da.add(sid); break; }
+      }
+    });
+    (c.exams || []).forEach(ex => { if (c.entries.some(e => e.examId === ex.id)) { try { syncExamEntries(c, ex); } catch (e) { console.warn('Arbeit nicht neu berechnet', e); } } });
+  });
+}
+function widerspruchTexte(liste, st) {
+  const texte = liste.filter(w => w.pfad[0] !== 'lastCls').map(w => {
+    const p = w.pfad;
+    if (p[0] !== 'classes') return p[0] === 'timetable' ? 'Stundenplan' : p[0] === 'tables' ? 'Bewertungstabellen' : 'Einstellungen';
+    const c = (st.classes || []).find(k => k.id === p[1]), cn = c ? c.name : 'Lerngruppe';
+    if (!c || p.length < 3) return cn;
+    const sn = id => { const s = (c.students || []).find(x => x.id === id); return s ? nameOf(s, c) : 'Schüler/in'; };
+    if (p[2] === 'entries') { const e = (c.entries || []).find(x => x.id === p[3]); return `${cn}: Note${e ? ` von ${sn(e.sid)} vom ${fmtDate(e.date)}` : ''}`; }
+    if (p[2] === 'att') return `${cn}: Anwesenheit am ${fmtDate(p[3])}${p[4] ? ` (${sn(p[4])})` : ''}`;
+    if (p[2] === 'students') return `${cn}: Angaben zu ${sn(p[3])}`;
+    if (p[2] === 'exams') { const ex = (c.exams || []).find(x => x.id === p[3]); return `${cn}: Arbeit „${ex ? ex.title : ''}“`; }
+    if (p[2] === 'overrides') return `${cn}: festgelegte Note von ${sn(p[3])}`;
+    return `${cn}: ${{ seats: 'Sitzplan', lists: 'Listen', topics: 'Lehrstoff', cats: 'Bereiche', sheetCols: 'Notentabelle', marks: 'Markierungen' }[p[2]] || 'Angaben der Lerngruppe'}`;
+  });
+  return [...new Set(texte)];
 }
 function setSync(s) { UI.sync = Sync.db ? s : 'local'; const el = $('#syncind'); if (el) el.outerHTML = syncHTML(); }
 function syncHTML() {
@@ -1221,7 +1353,7 @@ function save(now) {
 }
 // ---------- Automatische Sicherungen (IndexedDB, nur dieses Gerät, verschlüsselt) ----------
 const SNAP = {
-  dbp: null, KEEP: 15,
+  dbp: null, KEEP: 30,
   open() { if (!this.dbp) this.dbp = new Promise((res, rej) => { const r = indexedDB.open('notenbuch-snapshots', 1); r.onupgradeneeded = () => r.result.createObjectStore('s', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); return this.dbp; },
   async tx(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('s', mode); const out = fn(t.objectStore('s')); t.oncomplete = () => res(out && 'result' in out ? out.result : undefined); t.onerror = () => rej(t.error); }); },
   async add(box, reason) {
@@ -1249,7 +1381,12 @@ function snapsHTML() {
 async function doSave() {
   clearTimeout(saveTimer); saveTimer = null;
   if (!S || !KEY) return;
+  // Nichts geändert (z. B. beim Sperren): nicht als „geändert“ markieren – sonst überschriebe ein veralteter Stand
+  // dieses Geräts später die Änderungen anderer Geräte
+  const jetzt = SALT + '|' + JSON.stringify(S);
+  if (LOCAL && jetzt === GESPEICHERT) { if (LOCAL.dirty && Sync.db) pushRemote(); return; }
   dailySnap(LOCAL, 'Tagesstand vor den ersten Änderungen');
+  GESPEICHERT = jetzt;
   const box = await C.encryptJSON(KEY, S);
   LOCAL = { ...box, salt: SALT, baseRev: LOCAL ? LOCAL.baseRev || 0 : 0, dirty: true, ts: Date.now() };
   if (!lsSet(LS_KEY, LOCAL)) toast('Lokaler Speicher voll oder gesperrt – bitte Backup exportieren');
@@ -1269,7 +1406,7 @@ window.addEventListener('pageshow', e => { if (e.persisted && S) lock(); });
 window.addEventListener('storage', e => { if (e.key === GEMEINSAM && e.newValue === null) { BUND.loeschen(); UI.bund = null; if (S) lock(); } });
 async function lock(skipSave) {
   if (S && !skipSave) await doSave();
-  S = null; KEY = null; UI.modal = null; UI.measure = {};
+  S = null; KEY = null; GESPEICHERT = null; UI.modal = null; UI.measure = {};
   NAMEN.key = null; NAMEN.salt = null; NAMEN.letzter = null;
   if (Sync.unsub) { try { Sync.unsub(); } catch (e) {} Sync.unsub = null; }
   renderLock();
@@ -1363,7 +1500,18 @@ async function doUnlock(silent) {
     try { state = await C.decryptJSON(key, src); }
     catch (de) { const e2 = new Error('decrypt'); throw e2; }
     if (S) return;
+    // Neuerer Stand vom Server: Noten, die auf diesem Gerät stehen, verschwinden nicht ohne Rückfrage
+    let behalten = false;
+    if (src !== LOCAL && LOCAL && LOCAL.ct && LOCAL.salt === src.salt) {
+      let hier = null; try { hier = await C.decryptJSON(key, LOCAL); } catch (e) {}
+      const verlust = hier ? C.notenVerluste(hier, state) : [];
+      if (verlust.length && await ask(`Der Stand vom Server enthält Noten nicht mehr, die auf diesem Gerät stehen: ${verlust.map(v => `${v.name}${v.ganz ? ' (ganze Lerngruppe)' : ''}: ${v.n} ${v.n === 1 ? 'Note' : 'Noten'}`).join(' · ')}. Wenn du sie nicht absichtlich gelöscht hast, behalte sie.`, 'Noten behalten', 'Löschen übernehmen')) {
+        state = C.zusammenfuehren(undefined, state, hier).stand; nachZusammenfuehren(state, [hier]); behalten = true;
+      }
+      if (S) return;
+    }
     oeffneMit(key, src, state, basis);
+    if (behalten) { GESPEICHERT = null; save(true); }   // wieder hergestellte Noten an den Server
     BUND.merken(basis);
   } catch (e) {
     const m0 = e && e.message;
@@ -1386,7 +1534,9 @@ function oeffneMit(key, src, state, basis) {
     if (src !== LOCAL && LOCAL && LOCAL.ct) SNAP.add(LOCAL, 'Vor Laden des neueren Stands vom Server');
     if (src !== LOCAL) { LOCAL = { ...src, ts: Date.now() }; lsSet(LS_KEY, LOCAL); }
     dailySnap(LOCAL, 'Stand beim Öffnen');
+    if (!LOCAL.dirty) BASIS.setzen(LOCAL, LOCAL.baseRev || 0);   // unverändert = zuletzt abgeglichener Stand
     ensureCls();
+    merkeGespeichert();
   } catch (pe) { console.error(pe); UI.postUnlockErr = String((pe && pe.stack) || pe); }
   try { subscribeRemote(); if (LOCAL && LOCAL.dirty && Sync.db) pushRemote(); setSync(Sync.db ? 'ok' : 'local'); } catch (se) { console.error(se); }
   render();
@@ -3190,6 +3340,9 @@ const A = {
     try { const k = await C.deriveKey(o, SALT); await C.decryptJSON(k, LOCAL); } catch (e) { return toast('Aktuelles Passwort falsch'); }
     if (a.length < 8) return toast('Mindestens 8 Zeichen'); if (a !== b) return toast('Neue Passwörter stimmen nicht überein');
     const basis = await C.basisAus(a);
+    // Erst die Änderungen anderer Geräte übernehmen – das Speichern mit neuem Passwort ersetzt den Stand auf dem Server
+    if (Sync.db && LOCAL) { try { const m = await metaRef().get(); if (m.exists && m.data().rev > (LOCAL.baseRev || 0)) await onRemoteChange(m.data()); } catch (e) {} }
+    if (Sync.pushing) await Sync.pushing;
     SALT = C.newSalt(); KEY = await C.ableiten(basis, SALT); UI.modal = null;
     await doSave(); if (Sync.db) await pushRemote(true); render(); toast('Passwort geändert');
     // erst die Namensliste neu verschlüsseln, dann den Bund ersetzen – sonst hielte die Tafel ihn für veraltet

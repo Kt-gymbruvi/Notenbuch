@@ -79,6 +79,10 @@ Konzept: `docs/KONZEPT-bedienung.md`.
   eines Testbilds mit dem lokalen deutschen Modell; Netzwerk: nur eigene Dateien.
 - Abgleich mit nachgebautem Server: Hochladen, Übernahme vom anderen Gerät, gleichzeitige Änderung mit Rückfrage.
 - Handy (375 px) dunkel, PC hell.
+- 25.11.2026, nachgebauter Server: veraltetes Gerät sperrt ohne Änderung → beim Öffnen neuer Server-Stand ohne Rückfrage;
+  gleichzeitige Noten auf beiden Geräten → zusammengeführt; dieselbe Note verschieden → Rückfrage mit Angabe der Stelle;
+  Löschung auf dem anderen Gerät → Warnung (Behalten / Löschen übernehmen), auch beim Öffnen; Arbeit auf beiden Geräten
+  bepunktet → keine doppelten Arbeitsnoten. Echter Abgleich mit zwei Geräten steht noch aus.
 
 ## Nicht geprüft / offen
 - **Echter Abgleich mit Supabase:** Die Migration `011_tresore.sql` (im Quizzo-Repo) muss erst im Supabase-Dashboard ausgeführt werden.

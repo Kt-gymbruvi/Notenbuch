@@ -1,5 +1,13 @@
 # Entscheidungen – Notenbuch
 
+## 2026-11-25 – Abgleich führt zusammen, Noten verschwinden nicht ungefragt (Wunsch der Lehrkraft)
+- **Ursache verschwundener Noten:** Sperren speicherte immer und markierte so auch einen unveränderten, veralteten Stand als „geändert“. Beim nächsten Öffnen wurde dieser statt des neueren Server-Stands geladen, und die Konfliktfrage bot „Version dieses Geräts“ als hervorgehobenen Knopf an. Damit wurden die Noten des anderen Geräts überschrieben.
+- **Nur echte Änderungen zählen:** `doSave()` vergleicht mit dem zuletzt verschlüsselten Stand (`GESPEICHERT`) und tut ohne Änderung nichts.
+- **Zusammenführen statt wählen:** Haben beide Geräte geändert, wird Eintrag für Eintrag zusammengeführt (`Core.zusammenfuehren`, Dreiwege mit dem zuletzt abgeglichenen Stand). Dieser liegt verschlüsselt in IndexedDB `notenbuch-basis`; fehlt er, wird nichts gelöscht. „Geändert gegen gelöscht“ behält die Änderung. Noten aus Arbeiten werden danach neu gebildet, Schüler/innen mit Noten nicht entfernt. Rückfrage nur bei echten Widersprüchen, mit Angabe der Stellen; „Werte vom anderen Gerät“ ist hervorgehoben.
+- **Schutzregel:** Würden beim Abgleich oder beim Öffnen eines neueren Server-Stands Noten verschwinden, fragt das Notenbuch je Lerngruppe nach („Noten behalten“ hervorgehoben). Behalten stellt alles Entfernte wieder her und schickt es an den Server.
+- Tresorformat unverändert. Automatische Sicherungen: 30 statt 15 (vor jedem Zusammenführen zwei).
+- Noch offen (Idee 5): Verlauf auf dem Server (eigene Tabelle, braucht Migration).
+
 ## 2026-11-15 – Passwort bei jedem Öffnen (Wunsch der Lehrkraft)
 - **Das Notenbuch öffnet nicht mehr mit dem Schlüsselbund**, sondern fragt bei jedem Laden der Seite nach dem Passwort. Grund: Ein unbeaufsichtigtes, angemeldetes Gerät (z. B. am Pult) soll Schülerinnen und Schülern keinen Zugriff auf Noten geben.
 - Kommt die Seite über „Zurück“ noch entsperrt aus dem Browser-Zwischenspeicher, sperrt sie sich sofort (`pageshow` mit `persisted`).
