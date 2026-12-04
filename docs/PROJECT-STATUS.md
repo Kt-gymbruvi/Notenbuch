@@ -4,6 +4,9 @@ Stand: 14.11.2026 · **Etappe 1 (Umzug auf die Plattform) veröffentlicht** unte
 Migration `011_tresore.sql` ausgeführt (Tabelle vorhanden, ohne Anmeldung gesperrt). Die Lehrkraft hat ihre Daten aus dem
 Artefakt übernommen und den Abgleich zwischen zwei Geräten mit ihrem Konto erfolgreich geprüft (14.11.2026).
 
+## Nachtrag: Stundenplan für die Startseite (04.12.2026, Zweig `ccr-7589fe16-jrl2ue`, nicht veröffentlicht)
+- `stundenplanAuszug()` legt den Stundenplan in die Namensliste (siehe DECISIONS 04.12.). Geprüft: Auszug aus einem Beispielstand (archivierte Lerngruppen und fremde Schlüssel fallen weg) und Hervorhebung auf der Startseite im Browser mit nachgebautem Server. **Nicht** geprüft: echter Abgleich auf einem Gerät mit Anmeldung.
+
 ## Nachtrag: Arbeiten unter Erfassen (15.11.2026, nicht veröffentlicht)
 - Spalte: „Arbeiten“ von Überblick nach Erfassen; Handy: Werkzeugreihe Lehrstoff · Zufall · Liste · Gruppe · Arbeiten, Überblick ohne Arbeiten, Arbeiten zählt zum Reiter Klasse. Geprüft in der Vorschau (PC, Handy hell).
 

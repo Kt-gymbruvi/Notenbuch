@@ -1,5 +1,8 @@
 # Entscheidungen – Notenbuch
 
+## 2026-12-04 – Stundenplan im Auszug für die Startseite
+- Die Namensliste für die Tafel (Art „namen“) enthält zusätzlich `stundenplan`: `stunden` (von/bis je Doppelstunde) und `plan` (Schlüssel „Mo-0“, „Mo-0@g“, „Mo-0@u“ → Kennung einer aktiven Lerngruppe oder '__none'). Keine Räume, keine Notizen, keine Noten. Damit hebt die Startseite in „Meine Klassen“ die laufende Klasse hervor, ohne das Notenbuch zu entschlüsseln. Schema/Version bleiben `notenbuch/namen` 1; die Tafel übernimmt nur `klassen` und übergeht das Feld. Nur mit der Freigabe „Lerngruppen und Namen für die Tafel“ (Text der Einstellung ergänzt).
+
 ## 2026-11-25 – Abgleich führt zusammen, Noten verschwinden nicht ungefragt (Wunsch der Lehrkraft)
 - **Ursache verschwundener Noten:** Sperren speicherte immer und markierte so auch einen unveränderten, veralteten Stand als „geändert“. Beim nächsten Öffnen wurde dieser statt des neueren Server-Stands geladen, und die Konfliktfrage bot „Version dieses Geräts“ als hervorgehobenen Knopf an. Damit wurden die Noten des anderen Geräts überschrieben.
 - **Nur echte Änderungen zählen:** `doSave()` vergleicht mit dem zuletzt verschlüsselten Stand (`GESPEICHERT`) und tut ohne Änderung nichts.

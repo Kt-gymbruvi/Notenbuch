@@ -1299,7 +1299,20 @@ function namenListe() {
   return { schema: 'notenbuch/namen', version: 1,
     klassen: (S.classes || []).map(c => ({ id: c.id, name: c.name || '', fach: subjName(c.subject), stufe: c.level === 'sek2' ? 'Sek II' : 'Sek I',
       schuljahr: c.year || '', halbjahr: c.term || null, archiviert: !!c.archived,
-      schueler: (c.students || []).map(st => ({ id: st.id, vorname: st.first || '', nachname: st.last || '' })) })) };
+      schueler: (c.students || []).map(st => ({ id: st.id, vorname: st.first || '', nachname: st.last || '' })) })),
+    stundenplan: stundenplanAuszug() };
+}
+// Stundenplan für die Startseite („Meine Klassen“ hebt die laufende Klasse hervor): nur Zeiten der Doppelstunden und
+// die Zuordnung „Mo-0“ (jede Woche) bzw. „Mo-0@g“/„Mo-0@u“ (gerade/ungerade KW; '__none' = frei) → Kennung der Lerngruppe.
+// Keine Räume, keine Notizen. Die Tafel liest das Feld nicht (sie übernimmt nur „klassen“).
+function stundenplanAuszug() {
+  const tt = S.timetable || {}, aktiv = new Set((S.classes || []).filter(c => !c.archived).map(c => c.id)), plan = {};
+  Object.keys(tt).forEach(key => {
+    if (!/^(Mo|Di|Mi|Do|Fr)-\d{1,2}(@[gu])?$/.test(key)) return;
+    const v = tt[key];
+    if (v === '__none' || aktiv.has(v)) plan[key] = v;
+  });
+  return { stunden: (S.settings.periods || []).map(p => ({ von: p.from || '', bis: p.to || '' })), plan };
 }
 async function namenAbgleichen() {
   if (!Sync.db || !S || !NAMEN.key) return;
@@ -1329,7 +1342,7 @@ async function namenAbgleichen() {
 }
 function namenHTML() {
   return `<label class="row small" style="gap:10px;align-items:flex-start;flex-wrap:nowrap;cursor:pointer"><input type="checkbox" data-c="namentafel" ${namenFreigegeben() ? 'checked' : ''} style="width:22px;height:22px;margin-top:2px;flex:none">
-    <span><b>Lerngruppen und Namen für die Tafel freigeben</b><br><span class="muted">Die Tafel (Lehrraum) bekommt nur den Namen der Lerngruppe, Fach, Schuljahr und die Vor- und Nachnamen – keine Noten, Fehlzeiten oder Notizen. Auch das ist mit deinem Notenbuch-Passwort verschlüsselt; es gilt – einmal je Gerät eingegeben – auch für Tafel und Startseite.${Sync.db ? '' : ' Wirkt erst mit Anmeldung.'}</span></span></label>`;
+    <span><b>Lerngruppen und Namen für die Tafel freigeben</b><br><span class="muted">Die Tafel (Lehrraum) bekommt nur den Namen der Lerngruppe, Fach, Schuljahr und die Vor- und Nachnamen, die Startseite zusätzlich den Stundenplan (damit „Meine Klassen“ die laufende Stunde hervorhebt) – keine Noten, Fehlzeiten oder Notizen. Auch das ist mit deinem Notenbuch-Passwort verschlüsselt; es gilt – einmal je Gerät eingegeben – auch für Tafel und Startseite.${Sync.db ? '' : ' Wirkt erst mit Anmeldung.'}</span></span></label>`;
 }
 // Anmeldung (Lehrkraft-Konto) – getrennt vom Notenbuch-Passwort
 function anmeldeHTML() {
