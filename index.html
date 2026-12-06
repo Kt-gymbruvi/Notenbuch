@@ -137,6 +137,12 @@ table.t{border-collapse:collapse;width:100%;font-size:15.5px}
 .t tr:last-child td{border-bottom:0}
 .t td.c,.t th.c{text-align:center}
 .t tr.click{cursor:pointer}
+/* Laufende Nummer vor Namen und Sortierwahl an jeder Schülerliste */
+.lnr{display:inline-block;min-width:1.7em;margin-right:4px;font-size:12px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;padding-right:4px}
+.tile b .lnr{font-size:13px;vertical-align:2px}
+.sortwahl{font:inherit;font-size:13px;font-weight:700;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:8px;padding:3px 6px;max-width:100%;cursor:pointer}
+.sortwahl:hover,.sortwahl:focus-visible{color:var(--ink);border-color:var(--muted)}
+.listkopf{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
 .t tr.click:hover td{background:var(--surface-2)}
 .t input.cell{width:64px;border:1px solid var(--line);border-radius:8px;padding:6px;text-align:center;background:var(--bg)}
 .gl{display:inline-block;min-width:2.2em;text-align:center;font-weight:700;border-radius:7px;padding:1px 6px;background:var(--surface-2)}
@@ -557,6 +563,7 @@ body.mitspalte .toast{left:calc(50% + var(--ksw) / 2)}
 .gh.exam .ghb{border-bottom:2px solid var(--yellow)}
 .gname{border:0;background:transparent;font-weight:700;text-align:left;padding:4px 2px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;font-size:14px;color:var(--ink)}
 button.gname:hover{text-decoration:underline}
+.lnr + .gname{display:inline-block;vertical-align:middle;max-width:calc(100% - 2.6em)}
 .gt select.zg{border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:4px 2px;font-size:13px;min-width:124px;max-width:140px;min-height:30px}
 .gt select.zg.over{background:var(--yellow);color:var(--yellow-ink);border-color:var(--yellow)}
 .gt tfoot td{border-top:2px solid var(--line);border-bottom:0}
@@ -577,6 +584,7 @@ button.gname:hover{text-decoration:underline}
   .gt td.nm,.gt th.nm,.gt thead th{position:static!important;box-shadow:none!important}
   .gt input.gcell{border:0!important;color:#000;font-weight:400;background:transparent}
   .gt select.zg{border:0;appearance:none;background:transparent;color:#000}
+  .sortwahl{border:0;appearance:none;-webkit-appearance:none;padding:0;color:#000}
   .gpanes.two{grid-template-columns:1fr}
   @page{size:landscape;margin:10mm}
 }
@@ -1031,6 +1039,11 @@ const cls = () => S && S.classes.find(c => c.id === UI.cls) || null;
 const stu = (c, id) => c.students.find(s => s.id === id);
 const nameOf = (s, c) => (c && c.sort === 'first') ? `${s.first} ${s.last}`.trim() : (s.first ? `${s.last}, ${s.first}` : s.last);
 const sorted = c => C.sortStudents(c.students, c.sort);
+// In jeder Schülerliste: laufende Nummer vor dem Namen (Gruppengröße auf einen Blick) und Sortierwahl direkt an der Liste.
+// Die Sortierung gilt je Lerngruppe (c.sort) und damit für alle Listen dieser Gruppe gleichzeitig.
+const nrHTML = i => `<span class="lnr" aria-hidden="true">${i + 1}</span>`;
+const SORTIERUNGEN = [['last', 'Nachname A–Z'], ['first', 'Vorname A–Z'], ['lastDesc', 'Nachname Z–A'], ['gender', 'Geschlecht, dann Nachname']];
+const sortWahlHTML = c => `<select class="sortwahl" data-c="sort" data-cid="${c.id}" aria-label="Namen sortieren" title="Namen sortieren">${SORTIERUNGEN.map(([k, t]) => `<option value="${k}" ${(c.sort || 'last') === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
 const activeEx = (s, date = today()) => (s.ex || []).find(x => (!x.from || x.from <= date) && (!x.to || x.to >= date));
 const lab = (p, c) => C.labelOf(p, c.level);
 
@@ -1833,21 +1846,21 @@ function erfassenHTML(c) {
   const wz = handy ? `<div class="werkzeuge">${[['topic', ICON.lehrstoff, 'Lehrstoff', ''], ['rand', ICON.zufall, 'Zufall', ''], ['listpick', ICON.liste, 'Liste', L ? `${doneCount(c, L)}/${c.students.length}` : ''], ['bulk', ICON.gruppe, 'Gruppe', ''], ['tab', ICON.arbeiten, 'Arbeiten', '', 'arbeiten']]
     .map(([a, i, t, z, v]) => `<button class="wz" data-a="${a}" ${v ? `data-v="${v}"` : ''} ${a === 'listpick' ? `aria-pressed="${!!L}"` : ''}>${i}<span>${t}</span>${z ? `<em>${z}</em>` : ''}</button>`).join('')}</div>` : '';
   const head = `${wz}<div class="spread" style="margin-bottom:14px">
-    ${handy ? '<span></span>' : `<div class="seg" role="group" aria-label="Ansicht"><button data-a="listmode" data-v="sitz" aria-pressed="${UI.listMode === 'sitz'}">Sitzplan</button><button data-a="listmode" data-v="kacheln" aria-pressed="${UI.listMode === 'kacheln'}">Namen</button></div>`}
+    <span class="row">${handy ? '' : `<div class="seg" role="group" aria-label="Ansicht"><button data-a="listmode" data-v="sitz" aria-pressed="${UI.listMode === 'sitz'}">Sitzplan</button><button data-a="listmode" data-v="kacheln" aria-pressed="${UI.listMode === 'kacheln'}">Namen</button></div>`}${UI.listMode === 'sitz' && !handy ? '' : sortWahlHTML(c)}</span>
     <span class="row">${usesUnits(c) ? (() => { const u = curUnit(c); return `<button class="btn sm ${u ? 'primary' : ''}" data-a="unitpick">${u ? unitIcon(u) + ' ' + esc(u.name) : '🏅 Sportart wählen'} ▾</button>`; })() : ''}<span class="row datumwahl ${dTag !== today() ? 'vergangen' : ''}"><button class="btn sm" data-a="seatday" data-d="-1" aria-label="Früherer Tag">‹</button><input class="in" type="date" value="${dTag}" data-c="seatdate" aria-label="Datum der Einträge"><button class="btn sm" data-a="seatday" data-d="1" aria-label="Späterer Tag">›</button>${dTag !== today() ? '<button class="btn sm" data-a="seatday" data-d="0">Heute</button>' : ''}</span></span></div>`;
   const tpHint = (() => { const t = topicOf(c, today()); if (t && t.done) return ''; const p = lastPlan(c, today()); return p ? `<div class="card planhint"><span class="small muted">Geplant (vom ${fmtDate(p.date)}):</span><div style="white-space:pre-wrap">${esc(p.plan)}</div><button class="btn sm" data-a="topic" style="margin-top:6px">Lehrstoff erfassen</button></div>` : ''; })();
   const banner = L ? `<div class="card lbanner"><span><b>${esc(L.title)}</b> · ${doneCount(c, L)} von ${c.students.length} erledigt${L.due ? ' · Frist ' + fmtDate(L.due) : ''}<br><span class="small muted">Antippen hakt ab oder entfernt den Haken.</span></span><span class="row"><button class="btn sm" data-a="openlist" data-v="${L.id}">Bemerkungen</button><button class="btn primary sm" data-a="listsel" data-v="">Fertig</button></span></div>` : '';
   if (UI.listMode === 'sitz') return head + banner + seatsHTML(c, c.att[seatDay()] || {});
-  if (L) return head + banner + `<div class="tiles namelist">${sorted(c).map(s => { const d = (L.done || {})[s.id];
+  if (L) return head + banner + `<div class="tiles namelist">${sorted(c).map((s, i) => { const d = (L.done || {})[s.id];
     return `<button class="tile ${d ? 'ldone' : ''}" data-a="lcheck" data-v="${L.id}" data-id="${s.id}" aria-pressed="${!!d}">
-      <b>${esc(nameOf(s, c))}</b>
+      <b>${nrHTML(i)}${esc(nameOf(s, c))}</b>
       <span class="sub">${d ? 'erledigt am ' + fmtDate(d.date) : ((L.notes || {})[s.id] ? esc(L.notes[s.id]) : '')}</span>
       <span class="marks">${d ? '<span class="badge lok">✓ erledigt</span>' : '<span class="badge mk">offen</span>'}</span>
     </button>`; }).join('')}</div>`;
   // Antippen wirkt wie im Sitzplan: Mitarbeit = Notenauswahl, sonst der gewählte Modus
   const mt = m === 'verg' ? curMT(c) : null;
   const ende = dev() === 'phone' ? hinweisEndeHTML(c, 'hinweisende') : '';   // ersetzt dann die Plan-Karte (Plan steht im Lehrstoff-Fenster)
-  return head + (ende || tpHint) + modusLeisteHTML(c) + (UI.pick && m === 'noten' ? pickPopHTML(c) : '') + `<div class="tiles namelist">${sorted(c).map(s => {
+  return head + (ende || tpHint) + modusLeisteHTML(c) + (UI.pick && m === 'noten' ? pickPopHTML(c) : '') + `<div class="tiles namelist">${sorted(c).map((s, i) => {
     const ents = c.entries.filter(e => e.sid === s.id);
     const last = ents.reduce((m, e) => e.date > m ? e.date : m, '');
     const st = att[s.id]; const ex = activeEx(s, dTag);
@@ -1855,7 +1868,7 @@ function erfassenHTML(c) {
     const mh = m === 'mess' ? messHeute(c, s.id) : null;
     const extra = mh ? `<span class="badge nt">${esc(mh.label.replace(/^[^:]*: /, ''))} → ${lab(mh.p, c)}</span>` : m === 'verg' && !an && markCount(c, s.id, mt) ? `<span class="badge mk">${MARK[mt][0]} ${markCount(c, s.id, mt)}× im Hj.</span>` : nAv ? `<span class="badge nt">★${nAv}</span>` : '';
     return `<button class="tile ${st === 'e' || st === 'u' ? 'absent' : ''} ${an ? 'marked' : ''} ${UI.pick === s.id ? 'picked' : ''}" data-a="${m === 'noten' ? 'pick' : 'seat'}" data-id="${s.id}" data-sid="${s.id}" ${m === 'verg' ? `aria-pressed="${!!an}"` : ''}>
-      <b>${esc(nameOf(s, c))}</b>
+      <b>${nrHTML(i)}${esc(nameOf(s, c))}</b>
       <span class="sub ${curUnit(c) ? 'usub' : ''}">${curUnit(c) ? unitTileInfo(c, s.id) : `${ents.length} Noten${last ? `, zuletzt ${daysSince(last) === 0 ? 'heute' : 'vor ' + daysSince(last) + ' T.'}` : ''}`}</span>
       <span class="marks">${st ? `<span class="badge ${st}">${{ e: 'fehlt (e)', u: 'fehlt (u)', v: 'verspätet' }[st]}</span>` : ''}${ex ? '<span class="badge x">befreit</span>' : ''}${s.nta ? '<span class="badge nta">NTA</span>' : ''}${allMarkTypes(c).filter(t => hasMark(c, s.id, dTag, t)).map(t => `<span class="badge ${partTypes(c).includes(t) ? 'pt' : 'mk'}">${MARK[t][0]}${isPart(t) ? ' ' + (markState(c, s.id, dTag, t) === 'u' ? 'U' : 'E') : ''}</span>`).join('')}${extra}${listBadge(c, s.id, 'badge')}</span>
     </button>`; }).join('')}</div>`;
@@ -2129,10 +2142,10 @@ function notenHTML(c) {
   const nu = usesUnits(c) ? unitsOf(c).filter(u => c.entries.some(e => e.unit === u.id)) : [];
   return `<div class="spread"><h1>Noten</h1><span class="row"><button class="btn sm" data-a="bulk">Note für Gruppe</button><button class="btn sm" data-a="movecat">Umbuchen</button></span></div>
   <div class="spread"><span class="muted small">Gewichtung: ${c.cats.map(k => `${esc(k.name)} ${k.w} %`).join(', ')}${wsum !== 100 ? ' (Summe ≠ 100, wird anteilig verrechnet)' : ''}</span></div>
-  <div class="tw"><table class="t"><thead><tr><th>Name</th>${nu.map(u => `<th class="c" title="Teilbereiche: ${esc((u.subs || []).map(sb => sb.name + ' ' + sb.w).join(', '))}">${unitIcon(u)} ${esc(u.name)}</th>`).join('')}${c.cats.map(k => `<th class="c">${esc(k.name)}</th>`).join('')}<th class="c">Berechnet</th><th class="c">Zeugnis</th><th class="c">Anz.</th></tr></thead>
-  <tbody>${sorted(c).map(s => {
+  <div class="tw"><table class="t"><thead><tr><th>${sortWahlHTML(c)}</th>${nu.map(u => `<th class="c" title="Teilbereiche: ${esc((u.subs || []).map(sb => sb.name + ' ' + sb.w).join(', '))}">${unitIcon(u)} ${esc(u.name)}</th>`).join('')}${c.cats.map(k => `<th class="c">${esc(k.name)}</th>`).join('')}<th class="c">Berechnet</th><th class="c">Zeugnis</th><th class="c">Anz.</th></tr></thead>
+  <tbody>${sorted(c).map((s, i) => {
     const r = calc(c, s.id);
-    return `<tr class="click" data-a="student" data-id="${s.id}"><td><b>${esc(nameOf(s, c))}</b>${s.nta ? ' <span class="badge nta">NTA</span>' : ''}</td>
+    return `<tr class="click" data-a="student" data-id="${s.id}"><td>${nrHTML(i)}<b>${esc(nameOf(s, c))}</b>${s.nta ? ' <span class="badge nta">NTA</span>' : ''}</td>
       ${nu.map(u => { const x = r.perUnit[u.id]; return `<td class="c num" ${x ? `title="${esc(unitSubsText(c, u, x))}"` : ''}>${x ? C.fmtAvg(x.value, c.level) : '–'}</td>`; }).join('')}
       ${c.cats.map(k => `<td class="c num">${r.perCat[k.id] != null ? C.fmtAvg(r.perCat[k.id], c.level) : '–'}</td>`).join('')}
       <td class="c num">${r.value != null ? `${C.fmtAvg(r.value, c.level)} <span class="gl">${lab(r.p, c)}</span>` : '–'}</td>
@@ -2159,8 +2172,8 @@ function fehlHTML(c) {
       <label class="small muted row" style="gap:6px">anderer Tag <input class="in" type="date" data-c="fehltagwahl" max="${today()}" style="width:auto"></label></span></div>
     <p class="small" style="margin:0 0 10px">${tage.length ? `Insgesamt ${ges.e + ges.u} Fehltage (${ges.e} entschuldigt, <span class="${ges.u ? 'bad' : ''}">${ges.u} unentschuldigt</span>), ${ges.v}× verspätet.` : 'Noch keine Fehlzeiten erfasst.'}</p>
     <div class="seg noprint" role="group" aria-label="Sortierung" style="margin-bottom:10px"><button data-a="fehlsort" data-v="" aria-pressed="${UI.fehlSort !== 'fehl'}">Nach Namen</button><button data-a="fehlsort" data-v="fehl" aria-pressed="${UI.fehlSort === 'fehl'}">Nach Fehltagen</button></div>
-    <div class="tw"><table class="t"><thead><tr><th>Name</th><th class="c" title="fehlt entschuldigt">E</th><th class="c" title="fehlt unentschuldigt">U</th><th class="c" title="verspätet">V</th>${[...vt, ...pt].map(t => `<th class="c" title="${MARK[t][1]}">${MARK[t][0]}</th>`).join('')}<th class="c">zuletzt gefehlt</th></tr></thead>
-    <tbody>${rows.map(({ s, r }) => `<tr class="click" data-a="student" data-id="${s.id}"><td><b>${esc(nameOf(s, c))}</b>${activeEx(s) ? ' <span class="badge x">befreit</span>' : ''}</td>
+    <div class="tw"><table class="t"><thead><tr><th>${sortWahlHTML(c)}</th><th class="c" title="fehlt entschuldigt">E</th><th class="c" title="fehlt unentschuldigt">U</th><th class="c" title="verspätet">V</th>${[...vt, ...pt].map(t => `<th class="c" title="${MARK[t][1]}">${MARK[t][0]}</th>`).join('')}<th class="c">zuletzt gefehlt</th></tr></thead>
+    <tbody>${rows.map(({ s, r }, i) => `<tr class="click" data-a="student" data-id="${s.id}"><td>${nrHTML(i)}<b>${esc(nameOf(s, c))}</b>${activeEx(s) ? ' <span class="badge x">befreit</span>' : ''}</td>
       <td class="c num">${zahl(r.e)}</td><td class="c num">${zahl(r.u, 'bad')}</td><td class="c num">${zahl(r.v)}</td>
       ${vt.map(t => `<td class="c num">${zahl(markCount(c, s.id, t), mkCls(markCount(c, s.id, t)))}</td>`).join('')}${pt.map(t => `<td class="c num">${markCount(c, s.id, t) ? esc(String(markExport(c, s.id, t))) : '<span class="muted">–</span>'}</td>`).join('')}
       <td class="c small">${r.last ? fmtDate(r.last) : '<span class="muted">–</span>'}</td></tr>`).join('')}</tbody></table></div>
@@ -2236,9 +2249,9 @@ function examHTML(c) {
     </details>`}
   </div>
   <h2>Punkte eintragen</h2>
-  <div class="tw"><table class="t"><thead><tr><th>Name</th>${ex.tasks.map(t => `<th class="c">${esc(t.name)}<br><span class="muted">${ex.np ? '' : '/' + t.max}${ex.gew || ex.np ? (ex.np ? '' : ' · ') + String(+(+t.w || 0).toFixed(2)).replace('.', ',') + ' %' : ''}</span></th>`).join('')}<th class="c">${ex.np ? 'Ø' : 'Summe'}</th><th class="c">%</th><th class="c">Note</th><th class="c">fehlt</th></tr></thead>
-  <tbody>${sorted(c).map(s => { const sc = ex.scores[s.id] || {}; const r = byId[s.id];
-    return `<tr><td><b>${esc(nameOf(s, c))}</b>${s.nta ? ' <span class="badge nta" title="${esc(s.nta)}">NTA</span>' : ''}</td>
+  <div class="tw"><table class="t"><thead><tr><th>${sortWahlHTML(c)}</th>${ex.tasks.map(t => `<th class="c">${esc(t.name)}<br><span class="muted">${ex.np ? '' : '/' + t.max}${ex.gew || ex.np ? (ex.np ? '' : ' · ') + String(+(+t.w || 0).toFixed(2)).replace('.', ',') + ' %' : ''}</span></th>`).join('')}<th class="c">${ex.np ? 'Ø' : 'Summe'}</th><th class="c">%</th><th class="c">Note</th><th class="c">fehlt</th></tr></thead>
+  <tbody>${sorted(c).map((s, i) => { const sc = ex.scores[s.id] || {}; const r = byId[s.id];
+    return `<tr><td>${nrHTML(i)}<b>${esc(nameOf(s, c))}</b>${s.nta ? ' <span class="badge nta" title="${esc(s.nta)}">NTA</span>' : ''}</td>
       ${ex.tasks.map((t, i) => `<td class="c"><input class="cell" inputmode="decimal" data-c="score" data-id="${s.id}" data-i="${i}" enterkeyhint="next" value="${esc((sc.pts || [])[i] ?? '')}" ${sc.absent ? 'disabled' : ''} aria-label="${esc(t.name)}"></td>`).join('')}
       <td class="c num" id="sum-${s.id}">${r.sum != null ? String(+r.sum.toFixed(2)).replace('.', ',') : ''}</td>
       <td class="c num" id="pct-${s.id}">${r.pct != null ? Math.round(r.pct) : ''}</td>
@@ -2315,9 +2328,9 @@ function messenHTML(c) {
     <div><label class="f">Wird gespeichert als</label><select class="in" data-c="mcat">${c.cats.map(k => `<option value="${k.id}" ${k.id === (UI.mcat || 'prax') ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>
   </div>
   <p class="muted small">Eingabe in ${unitName(t0.unit)}${t0.unit === 'min' ? ' (z. B. 4:05,2)' : ''}. ${t0.better === 'lower' ? 'Kleiner ist besser.' : 'Größer ist besser.'} Alter = Messjahr minus Geburtsjahr.</p>
-  <div class="tw"><table class="t"><thead><tr><th>Name</th><th>Info</th><th class="c">Messwert</th><th class="c">Note</th></tr></thead><tbody>
-  ${sorted(c).map(s => { const raw = UI.measure[s.id] || ''; const r = measureRow(c, s, disc, date, raw); const ex = activeEx(s, date);
-    return `<tr><td><b>${esc(nameOf(s, c))}</b>${ex ? ' <span class="badge x">befreit</span>' : ''}</td>
+  <div class="tw"><table class="t"><thead><tr><th>${sortWahlHTML(c)}</th><th>Info</th><th class="c">Messwert</th><th class="c">Note</th></tr></thead><tbody>
+  ${sorted(c).map((s, i) => { const raw = UI.measure[s.id] || ''; const r = measureRow(c, s, disc, date, raw); const ex = activeEx(s, date);
+    return `<tr><td>${nrHTML(i)}<b>${esc(nameOf(s, c))}</b>${ex ? ' <span class="badge x">befreit</span>' : ''}</td>
       <td class="small muted">${esc(s.gender || '?')}, ${s.birthYear ? C.ageInYear(s.birthYear, date) + ' J.' : 'Jg. ?'}</td>
       <td class="c"><input class="cell" style="width:90px" inputmode="decimal" data-c="meas" data-id="${s.id}" enterkeyhint="next" value="${esc(raw)}" ${ex ? 'placeholder="befreit"' : ''}></td>
       <td class="c" id="mres-${s.id}">${measureCell(c, r)}</td></tr>`; }).join('')}
@@ -2403,9 +2416,9 @@ function listDetailHTML(c, l) {
   return `<button class="btn ghost sm" data-a="go" data-v="lists">‹ Listen</button>
     <div class="spread"><h1>${esc(l.title)}${l.archived ? ' <span class="badge nt">Archiv</span>' : ''}</h1><button class="btn sm" data-a="editlist" data-v="${l.id}">Bearbeiten</button></div>
     <p class="${late ? 'mkhi' : ''}" style="margin-top:0"><b>${k} von ${n}</b> erledigt${l.due ? ' · Frist ' + fmtDate(l.due) + (late ? ' überschritten' : '') : ''}</p>
-    <div class="row" style="margin-bottom:10px"><label class="row small"><input type="checkbox" data-c="listopen" ${open ? 'checked' : ''}> Nur offene zeigen</label><button class="btn sm" data-a="copyopen" data-v="${l.id}" ${k < n ? '' : 'disabled'}>Offene Namen kopieren</button></div>
-    ${rows.length ? `<div class="lbox">${rows.map(s => { const d = (l.done || {})[s.id];
-      return `<div class="lrow"><button class="lchk" data-a="lcheck" data-v="${l.id}" data-id="${s.id}" aria-pressed="${!!d}" aria-label="${esc(nameOf(s, c))}: ${d ? 'erledigt' : 'offen'}">${d ? '✓' : ''}</button><span class="lname"><b>${esc(nameOf(s, c))}</b>${d ? `<br><span class="small muted">erledigt am ${fmtDate(d.date)}</span>` : ''}</span><input class="in lnote" data-c="lnote" data-v="${l.id}" data-id="${s.id}" placeholder="Bemerkung" value="${esc((l.notes || {})[s.id] || '')}"></div>`; }).join('')}</div>`
+    <div class="row" style="margin-bottom:10px">${sortWahlHTML(c)}<label class="row small"><input type="checkbox" data-c="listopen" ${open ? 'checked' : ''}> Nur offene zeigen</label><button class="btn sm" data-a="copyopen" data-v="${l.id}" ${k < n ? '' : 'disabled'}>Offene Namen kopieren</button></div>
+    ${rows.length ? `<div class="lbox">${rows.map((s, i) => { const d = (l.done || {})[s.id];
+      return `<div class="lrow">${nrHTML(i)}<button class="lchk" data-a="lcheck" data-v="${l.id}" data-id="${s.id}" aria-pressed="${!!d}" aria-label="${esc(nameOf(s, c))}: ${d ? 'erledigt' : 'offen'}">${d ? '✓' : ''}</button><span class="lname"><b>${esc(nameOf(s, c))}</b>${d ? `<br><span class="small muted">erledigt am ${fmtDate(d.date)}</span>` : ''}</span><input class="in lnote" data-c="lnote" data-v="${l.id}" data-id="${s.id}" placeholder="Bemerkung" value="${esc((l.notes || {})[s.id] || '')}"></div>`; }).join('')}</div>`
       : '<p class="muted">Alle erledigt. 🎉</p>'}`;
 }
 // Aktive Liste im Erfassen (Abhak-Modus) und offene Listen pro Person
@@ -2528,9 +2541,9 @@ function avsvOverviewHTML(c) {
   const cat = avCat();
   return `${back}<div class="spread"><h1>AV/SV ${esc(c.name)}</h1><span class="row"><button class="btn sm" data-a="avexp" data-k="csv">CSV</button><button class="btn sm" data-a="avexp" data-k="pdf">PDF</button><button class="btn sm" data-a="avcatopen">Kriterien bearbeiten</button></span></div>
     <p class="small muted" style="margin-top:0">Buchstabe = Mittel der Einträge je Gesichtspunkt, leer = kein Eintrag (zählt als C). Vorschlag = Mittel aller sechs Gesichtspunkte. Name antippen: Einzelheiten.</p>
-    <div class="tw"><table class="t avt"><thead><tr><th class="nm">Name</th>${cat.av.map(g => `<th title="${esc(g.name)}">${esc(g.sh)}</th>`).join('')}<th class="sug">AV</th>${cat.sv.map(g => `<th title="${esc(g.name)}">${esc(g.sh)}</th>`).join('')}<th class="sug">SV</th></tr></thead><tbody>
-    ${sorted(c).map(s => { const a = avsvSummary(c, s.id, 'av'), v = avsvSummary(c, s.id, 'sv');
-      return `<tr><td class="nm"><button class="gname" data-a="student" data-id="${s.id}">${esc(nameOf(s, c))}</button></td>${a.pts.map(p => `<td>${p.n ? lvOf(p.mean) : '<span class="muted">·</span>'}</td>`).join('')}<td class="sug">${a.sugg}</td>${v.pts.map(p => `<td>${p.n ? lvOf(p.mean) : '<span class="muted">·</span>'}</td>`).join('')}<td class="sug">${v.sugg}</td></tr>`; }).join('')}
+    <div class="tw"><table class="t avt"><thead><tr><th class="nm">${sortWahlHTML(c)}</th>${cat.av.map(g => `<th title="${esc(g.name)}">${esc(g.sh)}</th>`).join('')}<th class="sug">AV</th>${cat.sv.map(g => `<th title="${esc(g.name)}">${esc(g.sh)}</th>`).join('')}<th class="sug">SV</th></tr></thead><tbody>
+    ${sorted(c).map((s, i) => { const a = avsvSummary(c, s.id, 'av'), v = avsvSummary(c, s.id, 'sv');
+      return `<tr><td class="nm">${nrHTML(i)}<button class="gname" data-a="student" data-id="${s.id}">${esc(nameOf(s, c))}</button></td>${a.pts.map(p => `<td>${p.n ? lvOf(p.mean) : '<span class="muted">·</span>'}</td>`).join('')}<td class="sug">${a.sugg}</td>${v.pts.map(p => `<td>${p.n ? lvOf(p.mean) : '<span class="muted">·</span>'}</td>`).join('')}<td class="sug">${v.sugg}</td></tr>`; }).join('')}
     </tbody></table></div>
     <p class="small muted">${LV.map(l => `${l} = ${LV_TXT[l]}`).join(' · ')}</p>`;
 }
@@ -2572,9 +2585,9 @@ function studentsHTML(c) {
   return `${back}<div class="spread"><h1>Schülerliste ${esc(c.name)}</h1>
     <div class="row"><button class="btn primary" data-a="import">Liste importieren</button><button class="btn" data-a="addstu">Hinzufügen</button></div></div>
     <div class="row" style="margin-bottom:12px"><label class="f" style="margin:0">Sortierung</label>
-      <select class="in" style="width:auto" data-c="sort">${[['last', 'Nachname A–Z'], ['lastDesc', 'Nachname Z–A'], ['first', 'Vorname A–Z'], ['gender', 'Geschlecht, dann Nachname']].map(([k, t]) => `<option value="${k}" ${c.sort === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-    ${c.students.length ? `<div class="tw"><table class="t"><thead><tr><th>Nachname</th><th>Vorname</th><th class="c">Geschl.</th><th class="c">Jahrgang</th><th>NTA</th><th></th></tr></thead><tbody>
-    ${sorted(c).map(s => `<tr><td><b>${esc(s.last)}</b></td><td>${esc(s.first)}</td><td class="c">${esc(s.gender || '–')}</td><td class="c num">${esc(s.birthYear || '–')}</td><td>${s.nta ? '<span class="badge nta">ja</span>' : ''}</td>
+      <select class="in" style="width:auto" data-c="sort" data-cid="${c.id}">${SORTIERUNGEN.map(([k, t]) => `<option value="${k}" ${(c.sort || 'last') === k ? 'selected' : ''}>${t}</option>`).join('')}</select><span class="small muted">${c.students.length} Personen · gilt für alle Listen dieser Lerngruppe</span></div>
+    ${c.students.length ? `<div class="tw"><table class="t"><thead><tr><th class="c">Nr.</th><th>Nachname</th><th>Vorname</th><th class="c">Geschl.</th><th class="c">Jahrgang</th><th>NTA</th><th></th></tr></thead><tbody>
+    ${sorted(c).map((s, i) => `<tr><td class="c">${nrHTML(i)}</td><td><b>${esc(s.last)}</b></td><td>${esc(s.first)}</td><td class="c">${esc(s.gender || '–')}</td><td class="c num">${esc(s.birthYear || '–')}</td><td>${s.nta ? '<span class="badge nta">ja</span>' : ''}</td>
       <td><button class="btn sm" data-a="editstu" data-id="${s.id}">Bearbeiten</button></td></tr>`).join('')}</tbody></table></div>` : needStudents(c)}`;
 }
 function tablesHTML() {
@@ -2658,7 +2671,7 @@ function modalHTML() {
     case 'listform': return listFormHTML(c, m);
     case 'listpick': return listPickHTML(c);
     case 'mess': return messFormHTML(c, m);
-    case 'gfoc': return sheet('Einzelansicht – Person wählen', `<p class="small muted" style="margin-top:0">Danach zeigt das Notenblatt nur noch diese Person. Mit ‹ › wechselst du zur nächsten, ohne die Liste zu zeigen.</p><div class="list">${sorted(c).map(s => `<button data-a="gfocset" data-id="${s.id}"><span><b>${esc(nameOf(s, c))}</b></span><span>›</span></button>`).join('')}</div>`);
+    case 'gfoc': return sheet('Einzelansicht – Person wählen', `<p class="small muted" style="margin-top:0">Danach zeigt das Notenblatt nur noch diese Person. Mit ‹ › wechselst du zur nächsten, ohne die Liste zu zeigen.</p><div class="listkopf">${sortWahlHTML(c)}</div><div class="list">${sorted(c).map((s, i) => `<button data-a="gfocset" data-id="${s.id}"><span>${nrHTML(i)}<b>${esc(nameOf(s, c))}</b></span><span>›</span></button>`).join('')}</div>`);
     case 'topic': return topicFormHTML(c, m);
     case 'avsv': return avsvFormHTML(c, m);
     case 'avcat': return avcatHTML(m);
@@ -3403,7 +3416,7 @@ const CH = {
   randrep: el => { UI.randNoRep = el.checked; renderModal(); },
   mvchg: () => { const m = UI.modal; m.date = $('#mvdate').value || m.date; m.from = $('#mvfrom').value; m.to = $('#mvto').value; renderModal(); },
   attdate: el => { UI.attDate = el.value || today(); render(); },
-  sort: el => { cls().sort = el.value; commit(); },
+  sort: el => { const k = (el.dataset.cid && classById(el.dataset.cid)) || cls(); if (!k) return; k.sort = el.value; commit(); },
   ovp: el => { const c = cls(); const o = c.overrides[el.dataset.id] = c.overrides[el.dataset.id] || {}; o.p = el.value === '' ? null : +el.value; if (o.p == null && !o.reason) delete c.overrides[el.dataset.id]; save(); render(); },
   ovr: el => { const c = cls(); const o = c.overrides[el.dataset.id] = c.overrides[el.dataset.id] || {}; o.reason = el.value; save(); },
   clssubj: el => { if (!UI.modal.id) { UI.modal.subject = el.value; UI.modal.cats = defaultCats(el.value); keepClsForm(); } },
@@ -3805,8 +3818,8 @@ function bulkHTML(c, m) {
       <div ${bu ? 'hidden' : ''}><label class="f">Bereich</label><select class="in" id="bkcat">${c.cats.map(k => `<option value="${k.id}" ${k.id === (m.cat || mitCat(c)) ? 'selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>
       <div><label class="f">Bemerkung (optional)</label><input class="in" id="bklabel" value="${esc(m.label || '')}" placeholder="z. B. Test Zelle"></div>
     </div>
-    <div class="tw"><table class="t"><thead><tr><th>Name</th><th class="c">Note</th></tr></thead><tbody>
-    ${sorted(c).map(s => `<tr><td>${esc(nameOf(s, c))}</td><td class="c"><input class="cell" style="width:80px" data-bk="${s.id}" value="${esc(vals[s.id] || '')}" enterkeyhint="next" autocomplete="off" placeholder="${c.level === 'sek2' ? '0–15' : 'z. B. 2-'}"></td></tr>`).join('')}
+    <div class="tw"><table class="t"><thead><tr><th>${sortWahlHTML(c)}</th><th class="c">Note</th></tr></thead><tbody>
+    ${sorted(c).map((s, i) => `<tr><td>${nrHTML(i)}${esc(nameOf(s, c))}</td><td class="c"><input class="cell" style="width:80px" data-bk="${s.id}" value="${esc(vals[s.id] || '')}" enterkeyhint="next" autocomplete="off" placeholder="${c.level === 'sek2' ? '0–15' : 'z. B. 2-'}"></td></tr>`).join('')}
     </tbody></table></div>
     <p class="small muted" style="margin:0">${c.level === 'sek2' ? 'Punkte 0–15.' : 'Erlaubt: 1+ bis 6, auch Dezimalnoten wie 2,3.'}</p>
     <div class="spread"><button class="btn" data-a="close">Fertig</button><button class="btn primary" data-a="bulksave">Speichern</button></div></div>`, true);
@@ -4084,13 +4097,14 @@ function sheetPaneHTML(c, pane) {
   const colLabel = col => sheetColTitle(c, col);
   const hide = new Set(c.sheetHide || []), hid = col => hide.has(col.key);
   const head = cols.map((col, k) => hid(col) ? `<th class="gh gcoll"><button class="gexp" data-a="gtoggle" data-cid="${c.id}" data-key="${esc(col.key)}" title="Aufklappen: ${fmtDate(col.date).slice(0, 5)} ${esc(colLabel(col))}" aria-label="Spalte ${fmtDate(col.date).slice(0, 5)} ${esc(colLabel(col))} aufklappen">›</button></th>` : `<th class="c gh ${col.exam ? 'exam' : ''}"><button class="gtg noprint" data-a="gtoggle" data-cid="${c.id}" data-key="${esc(col.key)}" title="Spalte zuklappen" aria-label="Spalte zuklappen">–</button><button class="ghb" data-a="gcol" data-cid="${c.id}" data-ci="${k}" title="${esc(catName(col.cat))}${col.label ? ': ' + esc(col.label) : ''}${col.exam ? ' (Arbeit)' : ''}"><b>${fmtDate(col.date).slice(0, 5)}</b><span>${esc(colLabel(col))}</span>${col.label || (col.w && col.w !== 1) ? `<i>${col.label ? esc(catName(col.cat)) : ''}${col.w && col.w !== 1 ? ' ×' + col.w : ''}</i>` : ''}</button></th>`).join('');
-  const body = rows.map((s, ri) => `<tr data-sid="${s.id}"><td class="nm">${pane === 1 && !foc ? `<button class="gname" data-a="student" data-id="${s.id}">${esc(nameOf(s, c))}</button>` : `<span class="gname">${esc(nameOf(s, c))}</span>`}</td>
+  const nrOf = foc ? sorted(c).findIndex(x => x.id === foc.id) : 0;
+  const body = rows.map((s, ri) => `<tr data-sid="${s.id}"><td class="nm">${nrHTML(nrOf + ri)}${pane === 1 && !foc ? `<button class="gname" data-a="student" data-id="${s.id}">${esc(nameOf(s, c))}</button>` : `<span class="gname">${esc(nameOf(s, c))}</span>`}</td>
     ${cols.map((col, k) => { if (hid(col)) return '<td class="gcoll"></td>'; const inf = cellInfo(c, idx, s.id, col);
       return `<td class="gc"><input class="gcell ${inf.ro ? 'ro' : ''}" data-c="gcell" data-pane="${pane}" data-cid="${c.id}" data-sid="${s.id}" data-ci="${k}" data-ri="${ri}" value="${esc(inf.v)}" ${inf.ro ? 'readonly tabindex="-1"' : ''} ${inf.n > 1 ? `title="${inf.n} Einträge – Details über den Namen"` : ''} autocomplete="off" aria-label="${esc(nameOf(s, c))}, ${esc(colLabel(col))}"></td>`; }).join('')}
     ${calcCells(c, s.id, pane)}</tr>`).join('');
   const foot = `<tr class="gfoot"><td class="nm small muted">Ø Spalte</td>${cols.map((col, k) => hid(col) ? '<td class="gcoll"></td>' : `<td class="c small num muted" data-colavg="${pane}-${k}">${colAvgText(c, col)}</td>`).join('')}<td colspan="${c.cats.length + 2}"></td></tr>`;
   return `<section class="gpane ${foc ? 'gfocus' : ''}" id="sh-${pane}" data-pane="${pane}" data-cid="${c.id}">${foc ? '' : tools}${cols.length ? fold : ''}
-    <div class="tw gtw"><table class="t gt"><thead><tr><th class="nm">Name</th>${head}${c.cats.map(k => `<th class="c">Ø ${esc(k.name)}</th>`).join('')}<th class="c">Berechnet</th><th class="c">Zeugnis</th></tr></thead>
+    <div class="tw gtw"><table class="t gt"><thead><tr><th class="nm">${foc ? 'Name' : sortWahlHTML(c)}</th>${head}${c.cats.map(k => `<th class="c">Ø ${esc(k.name)}</th>`).join('')}<th class="c">Berechnet</th><th class="c">Zeugnis</th></tr></thead>
     <tbody>${body}</tbody>${foc ? '' : `<tfoot>${foot}</tfoot>`}</table></div></section>`;
 }
 function notenTabsHTML() { const b = UI.notenTab === 'blatt'; return `<div class="seg noprint" role="group" aria-label="Ansicht" style="margin-bottom:12px"><button data-a="notentab" data-v="" aria-pressed="${!b}">Übersicht</button><button data-a="notentab" data-v="blatt" aria-pressed="${b}">Notenblatt</button></div>`; }
