@@ -4,7 +4,7 @@ Stand: 14.11.2026 · **Etappe 1 (Umzug auf die Plattform) veröffentlicht** unte
 Migration `011_tresore.sql` ausgeführt (Tabelle vorhanden, ohne Anmeldung gesperrt). Die Lehrkraft hat ihre Daten aus dem
 Artefakt übernommen und den Abgleich zwischen zwei Geräten mit ihrem Konto erfolgreich geprüft (14.11.2026).
 
-## Etappe N2: Stundenpläne mit „gültig ab“, Vorgänger, Auszug „namen“ Version 2 (15.12.2026, Zweig `claude/peaceful-ritchie-plprk5`, nicht veröffentlicht)
+## Etappe N2: Stundenpläne mit „gültig ab“, Vorgänger, Auszug „namen“ Version 2 (veröffentlicht am 15.12.2026)
 - SPEC: `../Lehrraum/docs/SPEC-auszug-namen-v2.md` (freigegeben 15.12.2026). Startseite und Lehrraum lesen Version 1 und 2 seit 15.12.2026 (Etappe N1, veröffentlicht) – erst danach darf dieser Stand live gehen.
 - Stundenplan › Bearbeiten › „Neuer Stundenplan ab …“ (Vorschlag 1. Februar bzw. 1. August, Kopie des aktuellen); Umschalter „Aktuell | Ab …“, Datum ändern, „Kommenden Plan löschen“. Die Wochenansicht zeigt je Tag den dann gültigen Plan, Hinweis unter der Woche. Am Tag „ab“ (beim Öffnen und jede Minute) wird umgestellt; der alte Plan bleibt unsichtbar im Verlauf des Schuljahrs (höchstens 3), der Schuljahresabschluss leert ihn.
 - Neue Felder im Tresor (optional, ältere Sicherungen bleiben lesbar): `timetableAb`, `timetableNext`, `timetablePast`, an der Lerngruppe `vorgaenger`. „Als neues Halbjahr kopieren“ setzt `vorgaenger` und hängt aktuellen und kommenden Plan um.
