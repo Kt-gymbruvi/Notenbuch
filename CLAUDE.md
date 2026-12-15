@@ -23,6 +23,7 @@ Stand: `docs/PROJECT-STATUS.md`, Entscheidungen: `docs/DECISIONS.md`. Gesamtplan
   Nie Klartext an den Server, nie das Passwort speichern, nur der öffentliche publishable-Schlüssel.
 - Anmeldung mit dem gemeinsamen Lehrkraft-Konto (supabase-js, gleicher Speicherort wie Quizzo und Tafel). Ohne Anmeldung arbeitet das Notenbuch nur lokal.
 - **Schlüsselbund** (seit Etappe B der Tafel-SPEC, `../Lehrraum/docs/SPEC-tafeln-abgleich-pdf-tabelle.md`): IndexedDB `lehrraum-schluessel`, gemeinsam mit Tafel und Startseite. Darin nur das Passwort als nicht exportierbarer PBKDF2-Grundschlüssel; damit öffnen Tafel und „Meine Klassen“ ohne Rückfrage; das Notenbuch selbst fragt bei jedem Öffnen nach dem Passwort (Wunsch der Lehrkraft, 15.11.2026). Nur mit Anmeldung; Abmelden (irgendwo), „Auf diesem Gerät sperren“ und ein auf einem anderen Gerät geändertes Passwort löschen ihn. Keine Zeitsperre mehr (`settings.autolock` bleibt im Tresor, wird nicht benutzt).
+- **Auszug „namen“** (`namenListe()`, Art `namen` in `lr_tresore`, eigenes Salz): nur Lerngruppen (mit `vorgaenger`), Vor-/Nachnamen und Stundenpläne mit „gültig ab“ (Version 2, `../Lehrraum/docs/SPEC-auszug-namen-v2.md`). Lesen dürfen ihn nur Startseite und Lehrraum; nie Noten, Fehlzeiten, Notizen, Lehrstoff. Formatänderungen nur mit neuer Version, und erst nachdem beide Leser sie verstehen.
 - Keine KI-Aufrufe, keine Tracker. Texterkennung (Foto) und PDF-Auslesen laufen auf dem Gerät.
 - Format des Tresors nicht stillschweigend ändern: Ältere Geräte und Backups müssen lesbar bleiben.
 

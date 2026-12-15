@@ -4,6 +4,13 @@ Stand: 14.11.2026 · **Etappe 1 (Umzug auf die Plattform) veröffentlicht** unte
 Migration `011_tresore.sql` ausgeführt (Tabelle vorhanden, ohne Anmeldung gesperrt). Die Lehrkraft hat ihre Daten aus dem
 Artefakt übernommen und den Abgleich zwischen zwei Geräten mit ihrem Konto erfolgreich geprüft (14.11.2026).
 
+## Etappe N2: Stundenpläne mit „gültig ab“, Vorgänger, Auszug „namen“ Version 2 (15.12.2026, Zweig `claude/peaceful-ritchie-plprk5`, nicht veröffentlicht)
+- SPEC: `../Lehrraum/docs/SPEC-auszug-namen-v2.md` (freigegeben 15.12.2026). Startseite und Lehrraum lesen Version 1 und 2 seit 15.12.2026 (Etappe N1, veröffentlicht) – erst danach darf dieser Stand live gehen.
+- Stundenplan › Bearbeiten › „Neuer Stundenplan ab …“ (Vorschlag 1. Februar bzw. 1. August, Kopie des aktuellen); Umschalter „Aktuell | Ab …“, Datum ändern, „Kommenden Plan löschen“. Die Wochenansicht zeigt je Tag den dann gültigen Plan, Hinweis unter der Woche. Am Tag „ab“ (beim Öffnen und jede Minute) wird umgestellt; der alte Plan bleibt unsichtbar im Verlauf des Schuljahrs (höchstens 3), der Schuljahresabschluss leert ihn.
+- Neue Felder im Tresor (optional, ältere Sicherungen bleiben lesbar): `timetableAb`, `timetableNext`, `timetablePast`, an der Lerngruppe `vorgaenger`. „Als neues Halbjahr kopieren“ setzt `vorgaenger` und hängt aktuellen und kommenden Plan um.
+- Auszug Version 2: `stundenplaene: [{ ab, stunden, plan }]` statt `stundenplan`, `vorgaenger` an der Lerngruppe. Sonst unverändert (keine Noten, Fehlzeiten, Notizen, Lehrstoff).
+- Geprüft: `pruefen.mjs` („Keine Probleme gefunden“); im Browser (Chromium, Uhr vorgestellt) 14 Fälle: Auszug ohne/mit kommendem Plan, Anlegen über die Oberfläche, Eintrag nur im kommenden Plan, Wochenansicht vor/ab dem Datum, Kopieren fürs Halbjahr (Vorgänger, Umhängen), Umstellen am 01.02., Löschen (vergangener Plan bleibt), keine Konsolenfehler. Nicht geprüft: Abgleich zwischen zwei Geräten mit echtem Server, iPad/Handy am Gerät, dunkler Modus.
+
 ## Nachtrag: Stundenplan für die Startseite (04.12.2026, Zweig `ccr-7589fe16-jrl2ue`, nicht veröffentlicht)
 - `stundenplanAuszug()` legt den Stundenplan in die Namensliste (siehe DECISIONS 04.12.). Geprüft: Auszug aus einem Beispielstand (archivierte Lerngruppen und fremde Schlüssel fallen weg) und Hervorhebung auf der Startseite im Browser mit nachgebautem Server. **Nicht** geprüft: echter Abgleich auf einem Gerät mit Anmeldung.
 

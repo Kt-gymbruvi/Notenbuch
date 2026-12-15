@@ -1,5 +1,9 @@
 # Entscheidungen – Notenbuch
 
+## 2026-12-15 – Stundenpläne mit „gültig ab“ und Vorgänger (SPEC-auszug-namen-v2 im Lehrraum-Repo, Entscheidungen der Lehrkraft)
+- Aktueller und höchstens ein kommender Plan mit Datum (Halbjahreswechsel); vergangene des Schuljahrs nur im Auszug, damit Startseite und Lehrraum jedes Datum gleich rechnen. Verworfen: Überschreiben wie bisher, beliebiger Verlauf in der Oberfläche.
+- „Als neues Halbjahr kopieren“ merkt `vorgaenger` und hängt aktuellen **und** kommenden Plan um (abweichend vom ersten SPEC-Entwurf „nur den kommenden“: sonst wäre die alte, gleich archivierte Lerngruppe bis zum Wechsel aus dem Plan verschwunden).
+
 ## 2026-12-04 – Stundenplan im Auszug für die Startseite
 - Die Namensliste für die Tafel (Art „namen“) enthält zusätzlich `stundenplan`: `stunden` (von/bis je Doppelstunde) und `plan` (Schlüssel „Mo-0“, „Mo-0@g“, „Mo-0@u“ → Kennung einer aktiven Lerngruppe oder '__none'). Keine Räume, keine Notizen, keine Noten. Damit hebt die Startseite in „Meine Klassen“ die laufende Klasse hervor, ohne das Notenbuch zu entschlüsseln. Schema/Version bleiben `notenbuch/namen` 1; die Tafel übernimmt nur `klassen` und übergeht das Feld. Nur mit der Freigabe „Lerngruppen und Namen für die Tafel“ (Text der Einstellung ergänzt).
 
