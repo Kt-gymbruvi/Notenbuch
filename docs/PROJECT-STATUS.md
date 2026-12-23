@@ -4,7 +4,7 @@ Stand: 14.11.2026 · **Etappe 1 (Umzug auf die Plattform) veröffentlicht** unte
 Migration `011_tresore.sql` ausgeführt (Tabelle vorhanden, ohne Anmeldung gesperrt). Die Lehrkraft hat ihre Daten aus dem
 Artefakt übernommen und den Abgleich zwischen zwei Geräten mit ihrem Konto erfolgreich geprüft (14.11.2026).
 
-## Speicher je Konto (23.12.2026) – nicht veröffentlicht (Zweig `konten-trennen`)
+## Speicher je Konto – veröffentlicht am 23.12.2026
 - Zusammen mit den gleichnamigen Zweigen in `Lehrraum` und `Kt-gymbruvi.github.io`; vor der Startseite veröffentlichen.
 - Geprüft: `pruefen.mjs`; Probelauf im Browser mit erfundenen Konten (`../Lehrraum-Trennung/pruefen-konten.mjs`): zwei Lehrkräfte nacheinander, ältere/neuere Fassung, Umstellung, von Hand zuordnen, erst ohne Konto, ohne Server. **Nicht** geprüft: echte Konten, iPad.
 
