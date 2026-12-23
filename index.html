@@ -1049,8 +1049,27 @@ const lab = (p, c) => C.labelOf(p, c.level);
 
 // ---------- Lokaler Speicher ----------
 const LS_KEY = 'nb_vault_v1';
-const lsGet = k => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } };
-const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+// Jedes Lehrkraft-Konto hat auf dem Gerät einen eigenen Speicher (Tresor, Ausgangsstand, Sicherungen). Der Speicher aus
+// der Zeit davor (Namen ohne Zusatz) gehört dem Konto in localStorage „notenbuch-altbestand“; steht dort nichts, ist er
+// noch niemandem zugeordnet und ohne Anmeldung wie früher zu öffnen (er ist ja mit dem Passwort verschlüsselt).
+// Das Konto steht beim Laden der Seite fest; wechselt es, wird gesperrt und neu geladen.
+const GEMEINSAM = 'sb-ifdqfndsvgiyvxvxtoga-auth-token';   // Anmeldung, gemeinsam mit Quizzo, Klassenfunk, Tafel, Startseite
+const sitzungsNutzer = () => { try { return (JSON.parse(localStorage.getItem(GEMEINSAM) || 'null') || {}).user || {}; } catch (e) { return {}; } };
+const kontoJetzt = () => { const id = sitzungsNutzer().id; return typeof id === 'string' && id ? id : null; };
+const ALTBESTAND = 'notenbuch-altbestand';
+const altbestandBesitzer = () => { try { return localStorage.getItem(ALTBESTAND); } catch (e) { return null; } };
+const altbestandTresor = () => { try { return JSON.parse(localStorage.getItem('nb_vault_v1') || 'null'); } catch (e) { return null; } };
+const KONTO = { id: kontoJetzt(), fremd: false };   // fremd: hier liegt ein älteres Notenbuch, das sich diesem Konto nicht zuordnen ließ
+const JE_KONTO = ['nb_vault_v1', 'nb_conflict_backup', 'nb_snap_day', 'notenbuch-basis', 'notenbuch-snapshots'];
+function speicherName(k) {
+  if (!JE_KONTO.includes(k)) return k;
+  const b = altbestandBesitzer();
+  if (KONTO.id ? b === KONTO.id : !b) return k;
+  return k + ':' + (KONTO.id || 'ohne-konto');
+}
+const anmeldungNoetig = () => !KONTO.id && !!altbestandBesitzer();   // hier liegt das Notenbuch eines Kontos: erst anmelden
+const lsGet = k => { try { const v = localStorage.getItem(speicherName(k)); return v ? JSON.parse(v) : null; } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(speicherName(k), JSON.stringify(v)); return true; } catch (e) { return false; } };
 let LOCAL = lsGet(LS_KEY);   // {salt, iv, ct, baseRev, dirty, ts}
 // Zuletzt verschlüsselter Stand (Salz + JSON): Speichern ohne echte Änderung markiert nichts als „geändert“
 let GESPEICHERT = null;
@@ -1061,7 +1080,7 @@ const merkeGespeichert = () => { GESPEICHERT = S ? SALT + '|' + JSON.stringify(S
 // Gerät hinzugefügt, geändert oder gelöscht wurde. Fehlt er, wird beim Zusammenführen nichts gelöscht.
 const BASIS = {
   dbp: null,
-  open() { if (!this.dbp) this.dbp = new Promise((res, rej) => { const r = indexedDB.open('notenbuch-basis', 1); r.onupgradeneeded = () => r.result.createObjectStore('b'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); return this.dbp; },
+  open() { if (!this.dbp) this.dbp = new Promise((res, rej) => { const r = indexedDB.open(speicherName('notenbuch-basis'), 1); r.onupgradeneeded = () => r.result.createObjectStore('b'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); return this.dbp; },
   async tx(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('b', mode); const out = fn(t.objectStore('b')); t.oncomplete = () => res(out && 'result' in out ? out.result : undefined); t.onerror = () => rej(t.error); }); },
   async setzen(box, rev) { try { if (box && box.ct) await this.tx('readwrite', st => st.put({ iv: box.iv, ct: box.ct, salt: box.salt, rev }, 'basis')); } catch (e) { console.warn('Ausgangsstand nicht gespeichert', e); } },
   // entschlüsselt – nur wenn er zum Ausgangspunkt der lokalen Änderungen (baseRev) und zum Passwort passt
@@ -1074,17 +1093,17 @@ const BASIS = {
 };
 
 // ---------- Schlüsselbund (gemeinsam mit Tafel und Startseite) ----------
-// IndexedDB „lehrraum-schluessel“, Lager „bund“, Eintrag „bund“: { version: 1, basis: CryptoKey, am }. `basis` ist das
+// IndexedDB „lehrraum-schluessel“, Lager „bund“, Eintrag „bund“: { version: 1, basis: CryptoKey, am, konto? }. `konto`: für
+// ein anderes Lehrkraft-Konto gilt der Bund als nicht vorhanden. `basis` ist das
 // Notenbuch-Passwort als nicht exportierbarer PBKDF2-Schlüssel – das Passwort selbst wird nie gespeichert. Ist er da,
 // öffnet das Notenbuch ohne Rückfrage. Nur mit Anmeldung (Lehrkraft-Konto); Abmelden – hier oder in einer anderen
 // Anwendung der Plattform – und „Auf diesem Gerät sperren“ löschen ihn. Gleiches Format in Lehrraum und Startseite.
-const GEMEINSAM = 'sb-ifdqfndsvgiyvxvxtoga-auth-token';   // Anmeldung, gemeinsam mit Quizzo, Klassenfunk, Tafel, Startseite
 const sitzungDa = () => { try { return localStorage.getItem(GEMEINSAM) !== null; } catch (e) { return true; } };
 const BUND = {
   oeffne() { return new Promise((res, rej) => { const r = indexedDB.open('lehrraum-schluessel', 1); r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('bund')) r.result.createObjectStore('bund'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error('blockiert')); }); },
   async tx(mode, fn) { const db = await this.oeffne(); try { return await new Promise((res, rej) => { const t = db.transaction('bund', mode); const out = fn(t.objectStore('bund')); t.oncomplete = () => res(out && 'result' in out ? out.result : undefined); t.onerror = () => rej(t.error); }); } finally { db.close(); } },
-  async laden() { try { const b = await this.tx('readonly', st => st.get('bund')); return b && b.version === 1 && b.basis instanceof CryptoKey ? b : null; } catch (e) { return null; } },
-  async merken(basis) { if (!sitzungDa()) return; try { await this.tx('readwrite', st => st.put({ version: 1, basis, am: new Date().toISOString() }, 'bund')); } catch (e) { console.warn('Schlüsselbund nicht gespeichert', e); } },
+  async laden() { try { const b = await this.tx('readonly', st => st.get('bund')); return b && b.version === 1 && b.basis instanceof CryptoKey && (!b.konto || b.konto === KONTO.id) ? b : null; } catch (e) { return null; } },
+  async merken(basis) { if (!sitzungDa()) return; try { await this.tx('readwrite', st => st.put({ version: 1, basis, am: new Date().toISOString(), ...(KONTO.id ? { konto: KONTO.id } : {}) }, 'bund')); } catch (e) { console.warn('Schlüsselbund nicht gespeichert', e); } },
   async loeschen() { try { await this.tx('readwrite', st => st.delete('bund')); } catch (e) {} }
 };
 
@@ -1101,7 +1120,7 @@ function sb() {
     sbClient = window.supabase.createClient(SERVER.url, SERVER.schluessel, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
     sbClient.auth.onAuthStateChange((ev, session) => {
       if (ev === 'SIGNED_OUT' || !session) { Sync.db = null; Sync.uid = null; Sync.email = ''; setSync('local'); }
-      if (ev === 'SIGNED_OUT') { BUND.loeschen(); if (S && !Sync.abmeldenHier) lock(); }
+      if (ev === 'SIGNED_OUT') { BUND.loeschen(); kontoGewechselt(); }
     });
   }
   return sbClient;
@@ -1134,13 +1153,49 @@ async function syncAnmelden(email, passwort) {
   if (error) throw serverFehler(error);
   Sync.ready = false; await initSync();
 }
+// Abgemeldet oder ein anderes Konto angemeldet (hier oder in einem anderen Tab): sperren und mit dessen Speicher neu laden
+async function kontoGewechselt() {
+  if (kontoJetzt() === KONTO.id || KONTO.wechselt) return;
+  KONTO.wechselt = true;
+  if (S) await lock();
+  location.reload();
+}
+// Nur mit dem Konto abgleichen, dessen Speicher diese Seite geöffnet hat
+const kontoPasst = () => !!Sync.db && Sync.uid === KONTO.id && kontoJetzt() === KONTO.id;
+// Abmelden: alles auf den Server, sperren, dann räumt die Tafel-App Klassen und Tafeln auf und meldet überall ab.
+// Das Notenbuch bleibt verschlüsselt auf dem Gerät und lässt sich erst nach der Anmeldung mit diesem Konto wieder öffnen.
 async function syncAbmelden() {
-  if (Sync.unsub) { try { Sync.unsub(); } catch (e) {} Sync.unsub = null; }
-  Sync.abmeldenHier = true;
-  try { await sb().auth.signOut({ scope: 'local' }); } catch (e) {}
-  Sync.abmeldenHier = false;
+  if (S) await doSave();
+  if (LOCAL && LOCAL.dirty) await pushRemote();
+  if (S) await lock(true);
+  try {
+    if (!(await fetch('/Lehrraum/', { cache: 'reload' })).ok) throw 0;
+    location.href = '/Lehrraum/#/abmelden';
+    return;
+  } catch (e) { /* Tafel nicht erreichbar: hier abmelden */ }
+  KONTO.wechselt = true;
+  try { await withTimeout(sb().auth.signOut({ scope: 'local' }), 4000); } catch (e) {}
+  try { localStorage.removeItem(GEMEINSAM); } catch (e) {}
   await BUND.loeschen();
-  Sync.db = null; Sync.uid = null; Sync.email = ''; Sync.remoteMeta = null; setSync('local');
+  location.reload();
+}
+
+// ---------- Älteres Notenbuch auf diesem Gerät einem Konto zuordnen ----------
+// Gehört es dem angemeldeten Konto? Ja, wenn das Salz dem auf dem Server gleicht oder wenn es seit der Anmeldung
+// gespeichert wurde. Sonst bleibt es unberührt liegen, und die Lehrkraft entscheidet (renderLock).
+function ordneAltbestandZu() {
+  try { localStorage.setItem(ALTBESTAND, KONTO.id); } catch (e) { return false; }
+  BASIS.dbp = null; SNAP.dbp = null; unlockSrcP = null; KONTO.fremd = false;
+  LOCAL = lsGet(LS_KEY);
+  return true;
+}
+function klaereAltbestand() {
+  if (!KONTO.id || altbestandBesitzer()) return;
+  const alt = altbestandTresor();
+  if (!alt || !alt.ct) { ordneAltbestandZu(); return; }
+  const seit = Date.parse(sitzungsNutzer().last_sign_in_at || '');
+  const meins = (Sync.remoteMeta && Sync.remoteMeta.salt === alt.salt) || (seit && alt.ts > seit);
+  if (meins && !LOCAL) ordneAltbestandZu(); else KONTO.fremd = true;
 }
 async function pullRemote() {
   const { data, error } = await Sync.db.from('lr_tresore').select('rev,salt,iv,daten').eq('art', SERVER.art).maybeSingle();
@@ -1151,7 +1206,7 @@ async function pullRemote() {
 // Gab es nur bei der Speicherung in Teilen (Claude-Artefakt); hier wird in einem Schritt gespeichert.
 async function repairRemoteIfBroken() {}
 async function pushRemote(force) {
-  if (!Sync.db || !LOCAL) return;
+  if (!LOCAL || !kontoPasst()) return;
   if (Sync.pushing) { Sync.again = true; return Sync.pushing; }
   Sync.pushing = (async () => {
     try {
@@ -1160,6 +1215,7 @@ async function pushRemote(force) {
       const remoteRev = m.exists ? m.data().rev : 0;
       if (!force && m.exists && remoteRev > (LOCAL.baseRev || 0)) { await onRemoteChange(m.data()); return; }
       const gesendet = LOCAL;
+      if (!kontoPasst()) return;   // inzwischen umgemeldet
       const { data: rev, error } = await Sync.db.rpc('lr_tresor_speichern', { p_art: SERVER.art, p_rev_erwartet: remoteRev, p_salt: gesendet.salt, p_iv: gesendet.iv, p_daten: gesendet.ct });
       if (error) {
         // Ein anderes Gerät war in diesem Moment schneller: dessen Stand holen und zusammenführen
@@ -1364,7 +1420,7 @@ function ausStundenplaenenEntfernen(id) {
   [S.timetable, S.timetableNext && S.timetableNext.plan].forEach(tt => { if (tt) Object.keys(tt).forEach(key => { if (tt[key] === id) delete tt[key]; }); });
 }
 async function namenAbgleichen() {
-  if (!Sync.db || !S || !NAMEN.key) return;
+  if (!S || !NAMEN.key || !kontoPasst()) return;
   if (NAMEN.laeuft) { NAMEN.nochmal = true; return NAMEN.laeuft; }
   NAMEN.laeuft = (async () => {
     await null; // erst nach der Zuweisung weiterlaufen – sonst bliebe NAMEN.laeuft bei sofortigem Ende gesetzt
@@ -1380,6 +1436,7 @@ async function namenAbgleichen() {
       for (let versuch = 0; versuch < 3; versuch++) {
         const { data, error } = await Sync.db.from('lr_tresore').select('rev').eq('art', 'namen').maybeSingle();
         if (error) throw serverFehler(error);
+        if (!kontoPasst()) return;
         const antwort = await Sync.db.rpc('lr_tresor_speichern', { p_art: 'namen', p_rev_erwartet: data ? data.rev : 0, p_salt: NAMEN.salt, p_iv: box.iv, p_daten: box.ct });
         if (!antwort.error) { NAMEN.letzter = json; return; }
         if (!/konflikt/.test(antwort.error.message || '')) throw serverFehler(antwort.error);
@@ -1416,7 +1473,7 @@ function save(now) {
 // ---------- Automatische Sicherungen (IndexedDB, nur dieses Gerät, verschlüsselt) ----------
 const SNAP = {
   dbp: null, KEEP: 30,
-  open() { if (!this.dbp) this.dbp = new Promise((res, rej) => { const r = indexedDB.open('notenbuch-snapshots', 1); r.onupgradeneeded = () => r.result.createObjectStore('s', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); return this.dbp; },
+  open() { if (!this.dbp) this.dbp = new Promise((res, rej) => { const r = indexedDB.open(speicherName('notenbuch-snapshots'), 1); r.onupgradeneeded = () => r.result.createObjectStore('s', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); return this.dbp; },
   async tx(mode, fn) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('s', mode); const out = fn(t.objectStore('s')); t.oncomplete = () => res(out && 'result' in out ? out.result : undefined); t.onerror = () => rej(t.error); }); },
   async add(box, reason) {
     try { if (!box || !box.ct) return;
@@ -1465,7 +1522,12 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 async function sperreGeraet() { await BUND.loeschen(); UI.bund = null; await lock(); }
 window.addEventListener('pageshow', e => { if (e.persisted && S) lock(); });
 // Abmelden in einem anderen Tab (z. B. auf der Startseite) entfernt die gemeinsame Anmeldung: dann auch hier sperren
-window.addEventListener('storage', e => { if (e.key === GEMEINSAM && e.newValue === null) { BUND.loeschen(); UI.bund = null; if (S) lock(); } });
+window.addEventListener('storage', e => {
+  if (e.key !== GEMEINSAM) return;
+  if (e.newValue === null) { BUND.loeschen(); UI.bund = null; }
+  kontoGewechselt();
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') kontoGewechselt(); });
 async function lock(skipSave) {
   if (S && !skipSave) await doSave();
   S = null; KEY = null; GESPEICHERT = null; UI.modal = null; UI.measure = {};
@@ -1479,15 +1541,28 @@ function renderLock(state) {
   unlockSrcP = null;
   const setup = !vaultExists();
   const waiting = (!Sync.ready && !LOCAL) || UI.bundOeffnet;
+  const ohneNetz = setup && KONTO.id && Sync.offline;   // nicht zum Anlegen auffordern, wenn der Server nur nicht antwortet
+  const bundPasst = UI.bund && (UI.bund.konto || !KONTO.id);   // ein älterer Bund ohne Konto könnte von einer anderen Lehrkraft sein
+  const aelteres = KONTO.fremd ? `<div class="card stack" style="background:var(--surface-2)"><b>Älteres Notenbuch auf diesem Gerät</b>
+        <p class="small" style="margin:0">Hier liegt ein verschlüsseltes Notenbuch, das noch keinem Konto zugeordnet ist. Ordne es nur zu, wenn es deines ist – sonst gehört es einer anderen Lehrkraft.</p>
+        <button class="btn" data-a="nbzuordnen">Meinem Konto zuordnen</button></div>` : '';
+  if (!waiting && anmeldungNoetig()) UI.anmeldenOffen = true;
   document.getElementById('app').innerHTML = `
   <div class="lock"><div class="card stack">
     <a class="heim" href="https://kt-gymbruvi.github.io/">← Lehrraum</a>
     <div class="mark"><span>N</span><div><b style="font-size:22px">Notenbuch</b><div class="muted small">Leistungen dokumentieren</div></div></div>
     ${UI.lockMsg ? `<div class="hint">${esc(UI.lockMsg)}</div>` : ''}
-    ${waiting ? `<p class="muted">${UI.bundOeffnet ? 'Wird geöffnet …' : 'Suche nach gespeicherten Daten …'}</p>` : setup && UI.bund ? `
+    ${waiting ? `<p class="muted">${UI.bundOeffnet ? 'Wird geöffnet …' : 'Suche nach gespeicherten Daten …'}</p>` : anmeldungNoetig() ? `
+      <p>Auf diesem Gerät liegt das Notenbuch eines Lehrkraft-Kontos. Melde dich an, um dein Notenbuch zu öffnen.</p>
+      ${anmeldeHTML()}` : ohneNetz ? `
+      <p>Der Server antwortet gerade nicht. Auf diesem Gerät ist für dein Konto noch kein Notenbuch gespeichert, deshalb wird einmal eine Verbindung gebraucht.</p>
+      <button class="btn primary" data-a="nbneuladen" style="width:100%">Erneut versuchen</button>
+      ${anmeldeHTML()}` : setup && bundPasst ? `
+      ${aelteres}
       <p>Das Passwort für Klassen und Namen hast du schon in der Tafel festgelegt. Es gilt auch für das Notenbuch – alle Daten werden damit auf deinem Gerät verschlüsselt.</p>
       <div class="warnbox small">Ohne dieses Passwort lassen sich die Daten nicht wiederherstellen. Es gibt keine Passwort-Zurücksetzung.</div>
       <button class="btn primary" data-a="setupbund" style="width:100%">Notenbuch anlegen</button>` : setup ? `
+      ${aelteres}
       <p>Lege ein Passwort fest. Alle Daten werden damit auf deinem Gerät verschlüsselt, bevor sie gespeichert oder synchronisiert werden.</p>
       <div class="warnbox small">Ohne dieses Passwort lassen sich die Daten nicht wiederherstellen. Es gibt keine Passwort-Zurücksetzung.</div>
       <div><label class="f" for="pw1">Passwort (mind. 8 Zeichen)</label><input class="in" id="pw1" type="password" autocomplete="new-password"></div>
@@ -1503,6 +1578,7 @@ function renderLock(state) {
       <button class="btn primary" data-a="unlock" style="width:100%">Entsperren</button>
       <p id="lockerr" class="small" style="color:var(--bad)"></p>
       <p class="muted small">${LOCAL ? (Sync.db ? 'Daten auf diesem Gerät, Abgleich aktiv.' : 'Daten auf diesem Gerät.') : 'Daten von einem anderen Gerät gefunden.'}</p>
+      ${KONTO.fremd && !LOCAL ? '<p class="muted small">Ein älteres Notenbuch auf diesem Gerät ließ sich deinem Konto nicht zuordnen und bleibt unverändert liegen.</p>' : ''}
       ${anmeldeHTML()}`}
   </div></div>`;
   const f = $('#pw') || $('#pw1'); if (f) f.focus();
@@ -1534,7 +1610,7 @@ function getUnlockSrc() {
     if (Sync.db) {
       try { const m = await withTimeout(metaRef().get(), 10000); Sync.remoteMeta = m.exists ? m.data() : null; } catch (e) {}
       const rm = Sync.remoteMeta;
-      if (rm && (!LOCAL || (rm.rev > srcRev && !LOCAL.dirty))) {
+      if (rm && (!LOCAL || ((rm.rev > srcRev || rm.salt !== LOCAL.salt) && !LOCAL.dirty))) {
         let remote = null;
         try { remote = await withTimeout(pullRemote(), 15000); } catch (e) { if (!LOCAL) throw e; }
         if (remote) src = { ...remote.box, salt: remote.meta.salt, baseRev: remote.meta.rev, dirty: false };
@@ -2998,12 +3074,24 @@ const A = {
     try { await syncAnmelden(mail, pw); }
     catch (e) { UI.anmeldenOffen = true; const t = /invalid/i.test(e.message) ? 'E-Mail oder Passwort stimmt nicht.' : 'Anmeldung nicht möglich: ' + e.message; if ($('#nbanmeldefehler')) $('#nbanmeldefehler').textContent = t; return; }
     UI.anmeldenOffen = false;
+    // Offenes Notenbuch ohne Konto: Es gehört dieser Lehrkraft (sie hat es entsperrt). Hat das Konto noch keines oder dasselbe,
+    // geht es hier weiter; sonst mit dem Speicher des Kontos neu laden – das bisherige bleibt liegen.
+    const passt = S && LOCAL && !KONTO.id && !altbestandBesitzer() && !Sync.offline && (!Sync.remoteMeta || Sync.remoteMeta.salt === LOCAL.salt);
+    if (!passt) return kontoGewechselt();
+    KONTO.id = Sync.uid;
+    try { localStorage.setItem(ALTBESTAND, KONTO.id); } catch (e) { return location.reload(); }
     if (S) { subscribeRemote(); if (LOCAL) await pushRemote(); render(); toast('Angemeldet – Abgleich aktiv'); }
     else renderLock();
   },
   nbabmelden: async () => {
-    if (!await ask('Abmelden? Die Daten bleiben auf diesem Gerät, werden aber nicht mehr mit anderen Geräten abgeglichen.', 'Abmelden')) return;
-    await syncAbmelden(); if (S) render(); else renderLock();
+    if (!await ask('Auf der ganzen Plattform abmelden? Das Notenbuch bleibt verschlüsselt auf diesem Gerät und lässt sich erst öffnen, wenn du dich wieder anmeldest. Klassen und Tafeln werden gesichert und von diesem Gerät entfernt.', 'Abmelden')) return;
+    await syncAbmelden();
+  },
+  nbneuladen: () => location.reload(),
+  nbzuordnen: async () => {
+    if (!await ask(`Gehört das ältere Notenbuch wirklich dir? Es wird dem Konto ${Sync.email} zugeordnet und nach dem Öffnen dorthin übertragen.`, 'Ja, es ist meines')) return;
+    if (!ordneAltbestandZu()) return toast('Zuordnen nicht möglich');
+    renderLock();
   },
   askyes: () => closeAsk(true), askno: () => closeAsk(false),
   close: () => { closeModal(); },
@@ -3398,7 +3486,7 @@ const A = {
   conflictdl: async () => {
     const b = lsGet('nb_conflict_backup'); if (!b) return;
     const data = JSON.stringify({ app: 'notenbuch', v: 1, salt: b.salt, iv: b.iv, ct: b.ct, iter: C.ITER, ts: new Date(b.ts).toISOString() });
-    if (await offerDownload(`notenbuch-konflikt-${today()}.json`, new Blob([data], { type: 'application/json' }))) { try { localStorage.removeItem('nb_conflict_backup'); } catch (e) {} render(); }
+    if (await offerDownload(`notenbuch-konflikt-${today()}.json`, new Blob([data], { type: 'application/json' }))) { try { localStorage.removeItem(speicherName('nb_conflict_backup')); } catch (e) {} render(); }
   },
   csv: async () => {
     const c = cls(); const rows = [['Nachname', 'Vorname', ...c.cats.map(k => 'Ø ' + k.name), 'Ø gesamt', 'Berechnet', 'Zeugnisnote', 'Fehlt entsch.', 'Fehlt unentsch.', 'Verspätet', ...allMarkTypes(c).map(t => MARK[t][1])]];
@@ -3619,7 +3707,7 @@ document.addEventListener('keydown', e => {
   // an einem unbeaufsichtigten Gerät hineinkommt). Den Bund nutzen weiterhin Tafel und „Meine Klassen“.
   renderLock();
   await initSync();
-  if (!S) renderLock();
+  if (!S) { klaereAltbestand(); renderLock(); }
 })();
 
 /* Notenbuch – Teil 5: Stundenplan und freier Sitzplan */

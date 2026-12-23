@@ -17,7 +17,7 @@ Stand: `docs/PROJECT-STATUS.md`, Entscheidungen: `docs/DECISIONS.md`. Gesamtplan
 
 ## Daten und Sicherheit
 - Alles wird auf dem Gerät mit dem Notenbuch-Passwort verschlüsselt (PBKDF2-SHA-256, 250 000 Runden → AES-256-GCM).
-  Lokal: `localStorage` `nb_vault_v1` (verschlüsselt), automatische Sicherungen in IndexedDB `notenbuch-snapshots` (verschlüsselt).
+  Lokal: `localStorage` `nb_vault_v1` (verschlüsselt), automatische Sicherungen in IndexedDB `notenbuch-snapshots` (verschlüsselt). Je Lehrkraft-Konto getrennt: Namen immer über `speicherName()` bilden; auf den Server nur, wenn `kontoPasst()`.
 - Abgleich zwischen Geräten: Supabase (Frankfurt), Tabelle `lr_tresore`, Art `notenbuch`, gespeichert nur über
   `lr_tresor_speichern` mit erwarteter Fassung (`rev`). Migration `../Quizzo/supabase/migrations/011_tresore.sql`.
   Nie Klartext an den Server, nie das Passwort speichern, nur der öffentliche publishable-Schlüssel.

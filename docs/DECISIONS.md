@@ -1,5 +1,12 @@
 # Entscheidungen – Notenbuch
 
+## 2026-12-23 – Jedes Lehrkraft-Konto hat auf dem Gerät einen eigenen Speicher (Zustimmung der Lehrkraft)
+- **Grund:** Am selben PC überschrieb ein Notenbuch das andere auf dem Gerät, die zweite Lehrkraft bekam „Passwort falsch“, und mit dem Passwort der ersten konnte deren Notenbuch in das Konto der zweiten gelangen.
+- **Speichernamen mit Kontokennung** (`speicherName()`); der bisherige Speicher bekommt einen Besitzer (localStorage `notenbuch-altbestand`): automatisch, wenn das Salz dem auf dem Server gleicht oder seit der Anmeldung gespeichert wurde, sonst nur über „Meinem Konto zuordnen“ mit Rückfrage. Tresorformat unverändert.
+- **Beim Abmelden wird das Notenbuch nicht gelöscht:** Es ist verschlüsselt, und die automatischen Sicherungen gibt es nur auf dem Gerät. Es öffnet sich erst nach der Anmeldung mit dem richtigen Konto. Verworfen: mitlöschen wie Klassen und Tafeln.
+- Abmelden gilt für die ganze Plattform (führt über `/Lehrraum/#/abmelden`).
+- Anderes Salz auf dem Server und lokal nichts geändert: Der Server-Stand gilt (behebt falsches „Passwort falsch“).
+
 ## 2026-12-15 – Stundenpläne mit „gültig ab“ und Vorgänger (SPEC-auszug-namen-v2 im Lehrraum-Repo, Entscheidungen der Lehrkraft)
 - Aktueller und höchstens ein kommender Plan mit Datum (Halbjahreswechsel); vergangene des Schuljahrs nur im Auszug, damit Startseite und Lehrraum jedes Datum gleich rechnen. Verworfen: Überschreiben wie bisher, beliebiger Verlauf in der Oberfläche.
 - „Als neues Halbjahr kopieren“ merkt `vorgaenger` und hängt aktuellen **und** kommenden Plan um (abweichend vom ersten SPEC-Entwurf „nur den kommenden“: sonst wäre die alte, gleich archivierte Lerngruppe bis zum Wechsel aus dem Plan verschwunden).
